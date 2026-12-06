@@ -1,0 +1,522 @@
+{
+  "demos": [
+    {
+      "id": "gate-knight-b-slash-native",
+      "title": "B 版骑士 · 右挥斩",
+      "detail": "最终挥斩版本对应的洋红底原尺寸序列。保留完整 56 帧，不做像素化。",
+      "screen": "#e603bb",
+      "suggested": "magenta",
+      "width": 704,
+      "height": 576,
+      "loop": false,
+      "poster": "gate-knight-b-slash-native/poster.webp",
+      "frames": [
+        {
+          "path": "gate-knight-b-slash-native/001.png",
+          "hash": "967197b3aa34ce59e265f46959f93cb75567952750ad15e6cb914e1093b5a43e",
+          "sourceFrame": 1,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/002.png",
+          "hash": "c5a4c485057460044a79708f7a45bd23ac678cd4134c7c573bd853d8bf40ef6b",
+          "sourceFrame": 2,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/003.png",
+          "hash": "fef34f332cba37d6fd380f3bcf8c19e89249f7ca0af6c2deaed605098f5beaa6",
+          "sourceFrame": 3,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/004.png",
+          "hash": "cd2cf18913e52b68f5da0bbe0e862ae6be9160d71f74ccf69cd96f13c44a8449",
+          "sourceFrame": 4,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/005.png",
+          "hash": "b67dcf6c76f7344d54a3fef399ebbfdfe145e2ae411abca16c5a9e18ef691479",
+          "sourceFrame": 5,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/006.png",
+          "hash": "afe3a302b532bcd6a3aedf1e844074200f7d42b572fc03a63ad21396b5e54e86",
+          "sourceFrame": 6,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/007.png",
+          "hash": "7cf03fa365b22be18cf2e8decb22db9d02f38352dd4bbedff0772fe7953f632c",
+          "sourceFrame": 7,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/008.png",
+          "hash": "f4e06ebe1a897ab6e97b87c8a85c61a278668e89e34af2f8158c99bdfa287d87",
+          "sourceFrame": 8,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/009.png",
+          "hash": "1d5b03792438ec6096758e191d43e7d7e6344bbfa8bd0dd158bdfcc6621a5e20",
+          "sourceFrame": 9,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/010.png",
+          "hash": "237ec1285a20ddad9c31c69f54b5d7c36486acbcfaed3e83bca2c85b8c956d72",
+          "sourceFrame": 10,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/011.png",
+          "hash": "3137eaf7b19c72c168238234297bef2f1783bdc8d9c9c86f3cfbac755f2cdfc7",
+          "sourceFrame": 11,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/012.png",
+          "hash": "47e9f09aac81f416aa61e31163ff595b3182d8fb54f1ffbc847903f1dbe5f555",
+          "sourceFrame": 12,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/013.png",
+          "hash": "401d99cdedab7f0f4a56cee3c61a5e3f0eccf722720d3dc2be6a03dcb350fc29",
+          "sourceFrame": 13,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/014.png",
+          "hash": "cb11970da9b87f493339a917807871f67d44d30d74771a8bf67600ac7b4751bc",
+          "sourceFrame": 14,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/015.png",
+          "hash": "6895b6facbd2a5c5066f4b73eb60246b14aa559c1001db8ae73abd5558f9df6f",
+          "sourceFrame": 15,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/016.png",
+          "hash": "a44c2d578922f5616d0072b5014870da2c21807c70143aa4ed2e1ae37dc479bc",
+          "sourceFrame": 16,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/017.png",
+          "hash": "b4968b289153ea59f5f9ef299ad3fb7c3c9063d08eaf229314a7a3b33562bc3c",
+          "sourceFrame": 17,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/018.png",
+          "hash": "e75b31ce9e265f848b67a20bc0be3fa5d41a83832e1fab6b343cd99434fba729",
+          "sourceFrame": 18,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/019.png",
+          "hash": "efb47a1e9c9f0f399796121086f50b6adc595c70a158e06db78bf407550bcca7",
+          "sourceFrame": 19,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/020.png",
+          "hash": "544485622330147da54ecaa2ac2c031afc1e083244ceb5a6efef13f12a0556fd",
+          "sourceFrame": 20,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/021.png",
+          "hash": "0cf157432272a7b75e8ef9132a13ad1d82f3e5ae2307e0db5a9c25ff7234b659",
+          "sourceFrame": 21,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/022.png",
+          "hash": "d5837e430843be8f2215050b32a8cdf76dc038031fe0e232cacbf262e6cd3a1b",
+          "sourceFrame": 22,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/023.png",
+          "hash": "2d3ccebd651c76ac1b6ccf9b8977cc4746fbd23e99d7d5a4312dc76731e64082",
+          "sourceFrame": 23,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/024.png",
+          "hash": "2c505b4a55f455610ef72472d7e847738185ca2b78c07d24922486ef85b8e486",
+          "sourceFrame": 24,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/025.png",
+          "hash": "4c78cfbe85b380aa98a509345517d4aee116d480732bbff55ef842fd9528a522",
+          "sourceFrame": 25,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/026.png",
+          "hash": "acfb2471bfae1667ccf7ade37d6464fff7f91e0ebaa19ea6abbf1a495f961cd8",
+          "sourceFrame": 26,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/027.png",
+          "hash": "d4534726650dc1375149c50d9aac8f5a60e973d402f43326dd11f4beef213c88",
+          "sourceFrame": 27,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/028.png",
+          "hash": "e8ddfc7775c548071a4894d18da258f76811858ca59d3361f7fe2f0b0d3dcd9e",
+          "sourceFrame": 28,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/029.png",
+          "hash": "c383ca6c9d9aff8cefb07586c041c6c5361ba12d737d199941b08bab797107c1",
+          "sourceFrame": 29,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/030.png",
+          "hash": "51e4177383c1b9340a9712c74971e7c9057e03480c0f1a5acdd3b0f10641a3f1",
+          "sourceFrame": 30,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/031.png",
+          "hash": "213261e756bfbfd7625cf9c0272a7580b5e16825afb36e96f50d5dd1165cf0da",
+          "sourceFrame": 31,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/032.png",
+          "hash": "deab1da7991ff84c6092c9a1815d89c0322586e7892e9f25df1fa54eb9f4e61d",
+          "sourceFrame": 32,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/033.png",
+          "hash": "15b85877da76a31129f9111c2a6000c4ccbaa5efe9c476d3b2d31a8c949b613e",
+          "sourceFrame": 33,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/034.png",
+          "hash": "597372079a50b532d7898fa32dd378926b8afac986549d30d26fd5cd21d561cc",
+          "sourceFrame": 34,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/035.png",
+          "hash": "a38ee7543ac72be34e6968f0f73cb2e6e7e12b3a5fe9471099dc5fc200504d84",
+          "sourceFrame": 35,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/036.png",
+          "hash": "14689f6469b66ef90f7e3c10ed33d353bbd4aae251bcfc88094a1e5ec0e367c8",
+          "sourceFrame": 36,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/037.png",
+          "hash": "ae9b0a3b8f134b16fa5863c48a07563c36ddd5bb90a01ce428cf0d31a342bd6d",
+          "sourceFrame": 37,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/038.png",
+          "hash": "2feb1813b14bea2022e0091fafd1cc6aa9c86467679fcedcc2dfc948aaf7c3c5",
+          "sourceFrame": 38,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/039.png",
+          "hash": "999463bd680c68bd7cc608d7a4e4d442dc41e9527a7cf4bd66918ff5bae7153a",
+          "sourceFrame": 39,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/040.png",
+          "hash": "9885a9a912302748311e234d687182c71aacc860c5d795781623f3420d136e48",
+          "sourceFrame": 40,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/041.png",
+          "hash": "db4f2dfafa11be8b348502c2a84b60451f1a87794f3e51a6b803e770bc1bce4e",
+          "sourceFrame": 41,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/042.png",
+          "hash": "23a5c82317ba221aed40d3d50af748968d8986d01dc0f47d82e8cc3b5cf74623",
+          "sourceFrame": 42,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/043.png",
+          "hash": "bc510b1eba50ea49518c437fad30b5b425cfebd8223af413f463eda3c736ae0a",
+          "sourceFrame": 43,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/044.png",
+          "hash": "73e5e2db5dde9292436ad6ed795e2abf4f2f71cc713da82671cd619ad6b47fe6",
+          "sourceFrame": 44,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/045.png",
+          "hash": "50d750eb6effafad0d3a866e9a8934b68d56004c976bf1ee2957a99a3c82e7ed",
+          "sourceFrame": 45,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/046.png",
+          "hash": "9ac3b223599c481c4bff086fc7bc1cbc4f363de1a9d1f6a9ecbd1b9216cc8f49",
+          "sourceFrame": 46,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/047.png",
+          "hash": "f8840d24b85630c8def85c0309787dd1bfe8a92d997a344109f32540492b6f6d",
+          "sourceFrame": 47,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/048.png",
+          "hash": "3a576541a6d62a19754e38882bd770fbe789fecf1ef2e6591b3312d79d68111e",
+          "sourceFrame": 48,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/049.png",
+          "hash": "182cf0fe118bb1ee1266a5226648003334cd20e2d111c0aa1a770feaf0a9c624",
+          "sourceFrame": 49,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/050.png",
+          "hash": "6653bf21813c5bdd83f103b069a9224a1c8ee793291165279f728b0c79b9b536",
+          "sourceFrame": 50,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/051.png",
+          "hash": "5996e006c8f92fe79aa5bf2392dc2470509083bba569a016a20ad0e8c83e794e",
+          "sourceFrame": 51,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/052.png",
+          "hash": "a5cea2478039d0a2a5663a6bee2501bad7888f050e1d02f754f88ef2d3ec4fba",
+          "sourceFrame": 52,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/053.png",
+          "hash": "85161b973a8eb8b9d67f46ecc5975cd28ab56a3ac13cd17ddcf12c2350153fd0",
+          "sourceFrame": 53,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-slash-native/054.png",
+          "hash": "29b44a24b5114d7b5427e07c610e707200fe2cd05ca65f2286cade2a48cf0550",
+          "sourceFrame": 54,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/055.png",
+          "hash": "4d366ebfe1daf66cddf58b92e5178bf3ada0774d9693fd9a6b8b3bcb734f3d11",
+          "sourceFrame": 55,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-slash-native/056.png",
+          "hash": "b6230e22fd8b0706c4fc7bb092744bde2a972104dacdbe79df1a9ea29051158f",
+          "sourceFrame": 56,
+          "durationMs": 41
+        }
+      ]
+    },
+    {
+      "id": "gate-knight-b-walk-native",
+      "title": "B 版骑士 · 正面行走",
+      "detail": "最终行走循环对应的绿底原尺寸选段。保留 26 帧及首尾时序，不做像素化。",
+      "screen": "#01f700",
+      "suggested": "green",
+      "width": 768,
+      "height": 768,
+      "loop": true,
+      "poster": "gate-knight-b-walk-native/poster.webp",
+      "frames": [
+        {
+          "path": "gate-knight-b-walk-native/001.png",
+          "hash": "bc9132f22af49650aa1d43f1928467eeb968454041956dd11191d6c01162e5a4",
+          "sourceFrame": 2,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/002.png",
+          "hash": "cb90f8f2c568c2462769b4735b2af2b52b1d1b1e20271c47272803ccef7718f8",
+          "sourceFrame": 3,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-walk-native/003.png",
+          "hash": "d440323ff5ae8b521fc5246836ae54d52517c3e72cc8c8d9a0c09285a6cc0289",
+          "sourceFrame": 4,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/004.png",
+          "hash": "f0b8b35e6bee18accb643fe7d34b6311b48cefd6ac2208b1359f6d985a026c12",
+          "sourceFrame": 5,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/005.png",
+          "hash": "2d50707413395e36cdbb4f0dfd22867610bd1f0e895b25119aedb43b7acd3ee6",
+          "sourceFrame": 6,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-walk-native/006.png",
+          "hash": "695268273dbcbf2df9f12ecf8e8e3895a08f26e071f3de50f74741b6b465ca9e",
+          "sourceFrame": 7,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/007.png",
+          "hash": "f4c66a14b4f312d1232faac9d742d4d2488fd43e5d87ded9d3c246f684b91546",
+          "sourceFrame": 8,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/008.png",
+          "hash": "f3c3fc7de4772b00f2c03e87f7f81434687804ce6fe103c566d9f90f75702bbf",
+          "sourceFrame": 9,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-walk-native/009.png",
+          "hash": "f39163267339091cbfe967ecc74d80a333ed2378986402a235792cc135d81164",
+          "sourceFrame": 10,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/010.png",
+          "hash": "5aa1588a21ea6753890d599ab765e3fd3ba179505400d03bc1e9bb8850dc63fe",
+          "sourceFrame": 11,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/011.png",
+          "hash": "c23781979d3c44829db20c677841a16810242ee27edeb2e81e00863feace0c98",
+          "sourceFrame": 12,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-walk-native/012.png",
+          "hash": "463b8d331d36ccc3c8bb0d1887134d48911755a4c6dfb867d28160f73cf9616a",
+          "sourceFrame": 13,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/013.png",
+          "hash": "7b889deb349d4de1f400efc2ce444e8337b4bd00aacd5aac8153f8e32ba871fa",
+          "sourceFrame": 14,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/014.png",
+          "hash": "76a2f4b521c577774314df4473cba26978e711f19acab4a240c61bcc0010fc71",
+          "sourceFrame": 15,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-walk-native/015.png",
+          "hash": "a6b9e03c56e49a0f3bdd1681bf119b22dc1fd484b4fb19809061b32872e78f75",
+          "sourceFrame": 16,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/016.png",
+          "hash": "788ef5f51508dc4f871910783c3e82fe954294e0219aa8608ef6380064012dfc",
+          "sourceFrame": 17,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/017.png",
+          "hash": "bf2ffb797cbf22bcae9bd5014a3dec0a154c354d9b26135c59554f5a04683da1",
+          "sourceFrame": 18,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-walk-native/018.png",
+          "hash": "331eba2cc161ed9ace1ebd83e4fe70116b7e6c4560089c386feda0c7c4bae441",
+          "sourceFrame": 19,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/019.png",
+          "hash": "7f9649dbe1f406bbf3b6601ea256b9decb3654ac3dba1f1e90267f975e061bf5",
+          "sourceFrame": 20,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/020.png",
+          "hash": "b308af2b6a7917e2a036fa9dfe3946db99c291b58b1d88f111c49f7c6a31fa48",
+          "sourceFrame": 21,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-walk-native/021.png",
+          "hash": "b11ad611815bc38f962c8b98b6ab45762896fcfc8dcc3bc25b2ce1dbd33f5e78",
+          "sourceFrame": 22,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/022.png",
+          "hash": "3cc25a2d653c4e568c9eb8ab8dd5356d8fc5e3bc804c6ffc3becea1234feedc3",
+          "sourceFrame": 23,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/023.png",
+          "hash": "ad55ae5b7cdc13eb5af86472e90f3c10827397c4ecbe5b1189a443477a367050",
+          "sourceFrame": 24,
+          "durationMs": 41
+        },
+        {
+          "path": "gate-knight-b-walk-native/024.png",
+          "hash": "dde299f06dc11f3600db24c64b37ada6e028747ff90ceff372bb4415a6d395dc",
+          "sourceFrame": 25,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/025.png",
+          "hash": "3224347fe6312b1553c1c87ba106ec7ddb7f1d7c5e42ff37ffe6e9b951017ae4",
+          "sourceFrame": 26,
+          "durationMs": 42
+        },
+        {
+          "path": "gate-knight-b-walk-native/026.png",
+          "hash": "2d806e85242d1772f887db6799371e4e16e9b576688f563e881f7c817ec03157",
+          "sourceFrame": 27,
+          "durationMs": 41
+        }
+      ]
+    }
+  ]
+}
