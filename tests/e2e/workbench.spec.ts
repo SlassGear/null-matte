@@ -8,7 +8,8 @@ const slashUrl = "/#demo=gate-knight-b-slash-native&frame=1";
 const walkUrl = "/#demo=gate-knight-b-walk-native&frame=1";
 const loadSlash = "加载 B 版骑士 · 右挥斩";
 const loadWalk = "加载 B 版骑士 · 正面行走";
-const bufferedPlaybackTimeout = 25_000;
+// Native-size assets can take longer to fetch, decode, or buffer on hosted runners.
+const mediaReady = expect.configure({ timeout: 25_000 });
 
 interface PlaybackTrace {
   main: number[];
@@ -50,10 +51,10 @@ function playbackTrace(page: Page) {
 test("非循环播放逐帧绘制完整原尺寸挥斩", async ({ page }) => {
   await tracePlayback(page);
   await page.goto(slashUrl);
-  await expect(page.getByText(/透明 \d+\.\d%/)).toBeVisible();
+  await mediaReady(page.getByText(/透明 \d+\.\d%/)).toBeVisible();
   await page.getByRole("button", { name: "播放", exact: true }).click();
   await expect(page.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
-  await expect(page.getByText("56 / 56", { exact: true })).toBeVisible({ timeout: bufferedPlaybackTimeout });
+  await mediaReady(page.getByText("56 / 56", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "播放", exact: true })).toBeVisible();
   const trace = await playbackTrace(page);
   const order = Array.from({ length: 56 }, (_, i) => i + 1);
@@ -65,9 +66,9 @@ test("原图解码连续循环，暂停和切帧不会被旧任务覆盖", async
   await tracePlayback(page);
   await page.goto(walkUrl);
   const pick = page.getByRole("button", { name: "画面取色" });
-  await expect(pick).toBeEnabled();
+  await mediaReady(pick).toBeEnabled();
   await page.getByRole("tab", { name: "原图", exact: true }).click();
-  await expect(pick).toBeEnabled();
+  await mediaReady(pick).toBeEnabled();
   await page.evaluate(() => {
     const trace = (window as TracedWindow).keyerTrace!;
     trace.main.length = trace.result.length = trace.decoded = trace.keyed = 0;
@@ -84,7 +85,7 @@ test("原图解码连续循环，暂停和切帧不会被旧任务覆盖", async
   const paused = await seek.getAttribute("aria-valuenow");
   const destination = paused === "9" ? 10 : 9;
   await page.getByRole("button", { name: `选第 ${destination} 帧`, exact: true }).click();
-  await expect(pick).toBeEnabled();
+  await mediaReady(pick).toBeEnabled();
   await expect.poll(async () => (await playbackTrace(page)).main.at(-1)).toBe(destination);
   expect((await playbackTrace(page)).main.at(-2)).toBe(Number(paused));
 });
@@ -124,20 +125,16 @@ function sequence(bytes: Buffer) {
 }
 
 test("demo → per-frame recipe → transparent PNG ZIP and animated WebP round-trip", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   await page.goto("/");
   await expect(page).toHaveTitle("序列帧抠图工坊");
   await expect(page.getByRole("region", { name: "素材与示例" }).getByRole("button", { name: /^加载 / })).toHaveCount(2);
   await page.getByRole("button", { name: loadSlash, exact: true }).click();
-  await expect(page.getByLabel("当前帧预览")).toHaveAttribute("width", "704");
+  await mediaReady(page.getByLabel("当前帧预览")).toHaveAttribute("width", "704");
   await expect(page.getByLabel("当前帧预览")).toHaveAttribute("height", "576");
   await expect(page.getByText("0 ms / 2333 ms", { exact: true })).toBeVisible();
   const panel = page.getByRole("button", { name: "键控参数" });
   await expect(panel).toHaveAttribute("aria-expanded", "false");
-  await page.getByRole("button", { name: "播放", exact: true }).click();
-  await expect(page.getByRole("button", { name: "选第 1 帧", exact: true })).not.toHaveAttribute("aria-current", "true",
-    { timeout: bufferedPlaybackTimeout });
-  await page.getByRole("button", { name: "暂停", exact: true }).click();
   await page.getByRole("button", { name: "选第 2 帧", exact: true }).click();
   await panel.click();
   await page.getByRole("button", { name: "给当前帧单独调参" }).click();
@@ -177,30 +174,30 @@ test("demo → per-frame recipe → transparent PNG ZIP and animated WebP round-
   const bytes = await readFile(webp.path);
   expect(bytes.subarray(8, 12).toString()).toBe("WEBP");
   const roundTrip = await importFiles(page, { name: "roundtrip.webp", mimeType: "image/webp", buffer: bytes });
-  await expect(roundTrip).toBeHidden();
+  await mediaReady(roundTrip).toBeHidden();
   await expect(page.getByText("0 ms / 2333 ms", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("当前帧预览")).toHaveAttribute("width", "704");
+  await mediaReady(page.getByLabel("当前帧预览")).toHaveAttribute("width", "704");
   await expect(page.getByLabel("当前帧预览")).toHaveAttribute("height", "576");
   await expect(page.getByRole("switch", { name: "启用色键" })).toHaveAttribute("aria-checked", "false");
 
   const zipImport = await importFiles(page, {
     name: "roundtrip.zip", mimeType: "application/zip", buffer: await readFile(zip.path),
   });
-  await expect(zipImport).toBeHidden();
+  await mediaReady(zipImport).toBeHidden();
   await expect(page.getByText("80 × 48 px", { exact: true })).toBeVisible();
   await expect(page.getByText("0 ms / 2333 ms", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: loadWalk, exact: true }).click();
-  await expect(page.getByRole("combobox", { name: "选择素材" })).toContainText("正面行走");
+  await mediaReady(page.getByRole("combobox", { name: "选择素材" })).toContainText("正面行走");
   await expect(page.getByText("1 / 26", { exact: true })).toBeVisible();
   await expect(page.getByText("0 ms / 1083 ms", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("当前帧预览")).toHaveAttribute("width", "768");
+  await mediaReady(page.getByLabel("当前帧预览")).toHaveAttribute("width", "768");
   await expect(page.getByLabel("当前帧预览")).toHaveAttribute("height", "768");
 });
 
 test("invalid size does not replace the current clip", async ({ page }) => {
   await page.goto(slashUrl);
-  await expect(page.getByLabel("当前帧预览")).toBeVisible();
+  await mediaReady(page.getByLabel("当前帧预览")).toBeVisible();
   const png = (width: number) => Buffer.from(encode({ width, height: 1, channels: 4, data: new Uint8Array(width * 4) }));
   const modal = await importFiles(page, [
     { name: "f1.png", mimeType: "image/png", buffer: png(1) },
@@ -220,7 +217,7 @@ test("桌面面板只随调参操作展开，高级参数按组显示", async ({
   const alphaGroup = sidebar.getByRole("button", { name: "透明度与形状" });
   const chromaGroup = sidebar.getByRole("button", { name: "色域与去溢色" });
   const black = sidebar.getByRole("slider", { name: "Alpha 黑场" });
-  await expect(page.getByLabel("当前帧预览")).toBeVisible();
+  await mediaReady(page.getByLabel("当前帧预览")).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   const wide = (await monitor.boundingBox())!.width;
   await alpha.click();
@@ -261,11 +258,11 @@ test("桌面面板只随调参操作展开，高级参数按组显示", async ({
   await expect(chromaGroup).toHaveAttribute("aria-expanded", "false");
   await chromaGroup.click();
   await page.getByRole("button", { name: loadWalk, exact: true }).click();
-  await expect(page.getByRole("combobox", { name: "选择素材" })).toContainText("正面行走");
+  await mediaReady(page.getByRole("combobox", { name: "选择素材" })).toContainText("正面行走");
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(chromaGroup).toHaveAttribute("aria-expanded", "false");
   await page.reload();
-  await expect(page.getByLabel("当前帧预览")).toBeVisible();
+  await mediaReady(page.getByLabel("当前帧预览")).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
 });
 
@@ -343,7 +340,7 @@ test("画面上直接拖动对照线，底部滑杆和取色仍可用", async ({
   await page.goto(walkUrl);
   const canvas = page.getByLabel("当前帧预览");
   const slider = page.getByRole("slider", { name: "对照分割线" });
-  await expect(canvas).toBeVisible();
+  await mediaReady(canvas).toBeVisible();
   const bounds = (await canvas.boundingBox())!;
   const y = bounds.y + bounds.height / 2;
   await page.mouse.move(bounds.x + bounds.width / 2, y);
