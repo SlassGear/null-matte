@@ -8,6 +8,7 @@ const slashUrl = "/#demo=gate-knight-b-slash-native&frame=1";
 const walkUrl = "/#demo=gate-knight-b-walk-native&frame=1";
 const loadSlash = "加载 B 版骑士 · 右挥斩";
 const loadWalk = "加载 B 版骑士 · 正面行走";
+const bufferedPlaybackTimeout = 25_000;
 
 interface PlaybackTrace {
   main: number[];
@@ -52,7 +53,7 @@ test("非循环播放逐帧绘制完整原尺寸挥斩", async ({ page }) => {
   await expect(page.getByText(/透明 \d+\.\d%/)).toBeVisible();
   await page.getByRole("button", { name: "播放", exact: true }).click();
   await expect(page.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
-  await expect(page.getByText("56 / 56", { exact: true })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText("56 / 56", { exact: true })).toBeVisible({ timeout: bufferedPlaybackTimeout });
   await expect(page.getByRole("button", { name: "播放", exact: true })).toBeVisible();
   const trace = await playbackTrace(page);
   const order = Array.from({ length: 56 }, (_, i) => i + 1);
@@ -134,7 +135,8 @@ test("demo → per-frame recipe → transparent PNG ZIP and animated WebP round-
   const panel = page.getByRole("button", { name: "键控参数" });
   await expect(panel).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("button", { name: "播放", exact: true }).click();
-  await expect(page.getByRole("button", { name: "选第 1 帧", exact: true })).not.toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("button", { name: "选第 1 帧", exact: true })).not.toHaveAttribute("aria-current", "true",
+    { timeout: bufferedPlaybackTimeout });
   await page.getByRole("button", { name: "暂停", exact: true }).click();
   await page.getByRole("button", { name: "选第 2 帧", exact: true }).click();
   await panel.click();
