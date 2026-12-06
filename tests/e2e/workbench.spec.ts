@@ -65,7 +65,7 @@ test("非循环播放逐帧绘制完整原尺寸挥斩", async ({ page }) => {
 test("原图解码连续循环，暂停和切帧不会被旧任务覆盖", async ({ page }) => {
   await tracePlayback(page);
   await page.goto(walkUrl);
-  const pick = page.getByRole("button", { name: "画面取色" });
+  const pick = page.getByRole("button", { name: "从画面取色" });
   await mediaReady(pick).toBeEnabled();
   await page.getByRole("tab", { name: "原图", exact: true }).click();
   await mediaReady(pick).toBeEnabled();
@@ -92,8 +92,8 @@ test("原图解码连续循环，暂停和切帧不会被旧任务覆盖", async
 
 async function importFiles(page: Page, files: Parameters<ReturnType<Page["getByLabel"]>["setInputFiles"]>[0]) {
   await page.getByRole("button", { name: "导入", exact: true }).click();
-  const modal = page.getByRole("dialog", { name: "导入素材与配方" });
-  await modal.getByLabel("选择要导入的文件").setInputFiles(files);
+  const modal = page.getByRole("dialog", { name: "导入素材" });
+  await modal.getByLabel("选择要导入的文件", { exact: true }).setInputFiles(files);
   await modal.getByRole("button", { name: "导入", exact: true }).click();
   return modal;
 }
@@ -133,21 +133,25 @@ test("demo → per-frame recipe → transparent PNG ZIP and animated WebP round-
   await mediaReady(page.getByLabel("当前帧预览")).toHaveAttribute("width", "704");
   await expect(page.getByLabel("当前帧预览")).toHaveAttribute("height", "576");
   await expect(page.getByText("0 ms / 2333 ms", { exact: true })).toBeVisible();
-  const panel = page.getByRole("button", { name: "键控参数" });
+  const presetCards = page.getByRole("radiogroup", { name: "背景预设" });
+  await expect(presetCards.getByRole("radio", { name: /洋红 · 保紫/ })).toHaveAttribute("aria-checked", "true");
+  const panel = page.getByRole("button", { name: "微调" });
   await expect(panel).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("button", { name: "选第 2 帧", exact: true }).click();
   await panel.click();
+  await page.getByRole("button", { name: "单独调整某一帧" }).click();
   await page.getByRole("button", { name: "给当前帧单独调参" }).click();
-  const hue = page.getByRole("slider", { name: "色相容差" });
+  const hue = page.getByRole("slider", { name: "背景容差" });
   await hue.press("ArrowRight");
-  await expect(hue).toHaveAttribute("aria-valuenow", "25");
+  await expect(hue).toHaveAttribute("aria-valuenow", "15");
   const out = page.waitForEvent("download");
-  await page.getByRole("button", { name: "导出配方" }).click();
+  await page.getByRole("button", { name: "更多" }).click();
+  await page.getByRole("menuitem", { name: "导出配方" }).click();
   const recipe = await out;
   const data = JSON.parse(await readFile((await recipe.path())!, "utf8"));
-  expect(data).toMatchObject({ schema: "muxian.recipe/1", settings: { hue: 24 }, overrides: [{ index: 1, settings: { hue: 25 } }] });
-  await page.getByRole("button", { name: "恢复整段配方" }).click();
-  await expect(hue).toHaveAttribute("aria-valuenow", "24");
+  expect(data).toMatchObject({ schema: "muxian.recipe/1", settings: { hue: 14 }, overrides: [{ index: 1, settings: { hue: 15 } }] });
+  await page.getByRole("button", { name: "恢复使用整段参数" }).click();
+  await expect(hue).toHaveAttribute("aria-valuenow", "14");
   await panel.click();
   const imported = await importFiles(page, {
     name: "copy.recipe.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)),
@@ -155,7 +159,7 @@ test("demo → per-frame recipe → transparent PNG ZIP and animated WebP round-
   await expect(imported).toBeHidden();
   await expect(panel).toHaveAttribute("aria-expanded", "false");
   await panel.click();
-  await expect(hue).toHaveAttribute("aria-valuenow", "25");
+  await expect(hue).toHaveAttribute("aria-valuenow", "15");
   await page.getByRole("tab", { name: "Alpha", exact: true }).click();
   await expect(page.getByRole("tab", { name: "Alpha", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: "对照", exact: true }).click();
@@ -178,7 +182,7 @@ test("demo → per-frame recipe → transparent PNG ZIP and animated WebP round-
   await expect(page.getByText("0 ms / 2333 ms", { exact: true })).toBeVisible();
   await mediaReady(page.getByLabel("当前帧预览")).toHaveAttribute("width", "704");
   await expect(page.getByLabel("当前帧预览")).toHaveAttribute("height", "576");
-  await expect(page.getByRole("switch", { name: "启用色键" })).toHaveAttribute("aria-checked", "false");
+  await expect(presetCards.getByRole("radio", { name: /保留透明/ })).toHaveAttribute("aria-checked", "true");
 
   const zipImport = await importFiles(page, {
     name: "roundtrip.zip", mimeType: "application/zip", buffer: await readFile(zip.path),
@@ -208,20 +212,31 @@ test("invalid size does not replace the current clip", async ({ page }) => {
   await expect(page.getByText("704 × 576 px", { exact: true })).toBeVisible();
 });
 
-test("桌面面板只随调参操作展开，高级参数按组显示", async ({ page }) => {
+test("桌面面板只随“微调”展开，高级参数默认收起、按组显示", async ({ page }) => {
   await page.goto(slashUrl);
   const monitor = page.getByRole("region", { name: "动画监看" });
-  const toggle = page.getByRole("button", { name: "键控参数" });
-  const sidebar = page.getByRole("complementary", { name: "键控参数" });
+  const toggle = page.getByRole("button", { name: "微调" });
+  const sidebar = page.getByRole("complementary", { name: "微调" });
   const alpha = page.getByRole("tab", { name: "Alpha", exact: true });
-  const alphaGroup = sidebar.getByRole("button", { name: "透明度与形状" });
-  const chromaGroup = sidebar.getByRole("button", { name: "色域与去溢色" });
+  const alphaGroup = sidebar.getByRole("button", { name: "透明度与轮廓" });
+  const chromaGroup = sidebar.getByRole("button", { name: "颜色范围与去色边" });
   const black = sidebar.getByRole("slider", { name: "Alpha 黑场" });
+  const cards = page.getByRole("radiogroup", { name: "背景预设" });
   await mediaReady(page.getByLabel("当前帧预览")).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   const wide = (await monitor.boundingBox())!.width;
-  await alpha.click();
+
+  await toggle.click();
+  await expect(sidebar.getByRole("slider")).toHaveCount(2);
+  await expect(alphaGroup).toHaveAttribute("aria-expanded", "false");
+  await expect(chromaGroup).toHaveAttribute("aria-expanded", "false");
+  await sidebar.getByRole("button", { name: "说明：背景容差" }).click();
+  await expect(page.getByText(/衣服或特效颜色接近背景色时调小/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await toggle.click();
   await expect(sidebar).toHaveCount(0);
+
+  await alpha.click();
   await page.getByRole("button", { name: "调透明度" }).click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   expect((await monitor.boundingBox())!.width).toBeLessThan(wide - 250);
@@ -233,40 +248,34 @@ test("桌面面板只随调参操作展开，高级参数按组显示", async ({
   await black.press("Home");
   await black.press("ArrowRight");
   await expect(black).toHaveAttribute("aria-valuenow", "1");
+  await expect(cards.getByRole("radio", { name: /洋红 · 保紫.*已调整/ })).toHaveAttribute("aria-checked", "true");
+  await expect(alphaGroup.locator('[aria-label="已改动"]')).toBeVisible();
   await chromaGroup.click();
   await expect(black).toHaveCount(0);
   await expect(sidebar.getByRole("slider", { name: "最低饱和度" })).toBeVisible();
   await alphaGroup.click();
   await expect(black).toHaveAttribute("aria-valuenow", "1");
 
+  // Clicking the adjusted card restores the preset; choosing a preset does not open the panel.
   await toggle.press("Enter");
   await expect(toggle).toBeFocused();
   await expect(sidebar).toHaveCount(0);
   expect((await monitor.boundingBox())!.width).toBe(wide);
-  await page.getByRole("tab", { name: "对照", exact: true }).click();
-  await page.getByRole("button", { name: "播放", exact: true }).click();
-  await page.getByRole("button", { name: "暂停", exact: true }).click();
-  await page.getByRole("button", { name: "选第 2 帧", exact: true }).click();
+  await cards.getByRole("radio", { name: /洋红 · 保紫/ }).click();
+  await expect(cards.getByRole("radio", { name: /洋红 · 保紫/ })).not.toContainText("已调整");
+  await cards.getByRole("radio", { name: /洋红 · 宽/ }).click();
+  await expect(cards.getByRole("radio", { name: /洋红 · 宽/ })).toHaveAttribute("aria-checked", "true");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
 
-  await page.getByRole("combobox", { name: "选择处理预设" }).click();
-  await page.getByRole("option", { name: "洋红 · 保紫", exact: true }).click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await expect(toggle).toBeFocused();
-  await expect(sidebar.getByRole("slider", { name: "色相容差" })).toBeVisible();
-  await expect(alphaGroup).toHaveAttribute("aria-expanded", "false");
-  await expect(chromaGroup).toHaveAttribute("aria-expanded", "false");
-  await chromaGroup.click();
   await page.getByRole("button", { name: loadWalk, exact: true }).click();
   await mediaReady(page.getByRole("combobox", { name: "选择素材" })).toContainText("正面行走");
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await expect(chromaGroup).toHaveAttribute("aria-expanded", "false");
+  await expect(cards.getByRole("radio", { name: /绿幕/ })).toHaveAttribute("aria-checked", "true");
   await page.reload();
   await mediaReady(page.getByLabel("当前帧预览")).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
 });
 
-test("窄屏取色时释放画布，仅成功采样后打开 Sheet", async ({ page }) => {
+test("窄屏取色时释放画布，取到的颜色直接显示在工具栏", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const rgba = new Uint8Array(24 * 16 * 4);
@@ -280,47 +289,42 @@ test("窄屏取色时释放画布，仅成功采样后打开 Sheet", async ({ pa
   const canvas = page.getByLabel("当前帧预览");
   await expect(canvas).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  const toggle = page.getByRole("button", { name: "键控参数" });
-  const sheet = page.getByRole("dialog", { name: "键控参数" });
-  const quickPick = page.getByRole("group", { name: "抠图工具" }).getByRole("button", { name: "画面取色" });
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  const toggle = page.getByRole("button", { name: "微调" });
+  const sheet = page.getByRole("dialog", { name: "微调" });
+  const quickPick = page.getByRole("group", { name: "抠图工具" }).getByRole("button", { name: "从画面取色" });
   await toggle.press("Enter");
-  await expect(sheet.getByRole("slider", { name: "色相容差" })).toBeVisible();
-  await sheet.getByRole("button", { name: "画面取色" }).click();
-  await expect(sheet).toBeHidden();
-  await expect(quickPick).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByRole("slider", { name: "背景容差" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(quickPick).toHaveAttribute("aria-pressed", "false");
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(sheet).toBeHidden();
 
   const box = (await canvas.boundingBox())!;
   await quickPick.click();
+  await expect(quickPick).toHaveAttribute("aria-pressed", "true");
   await canvas.click({ position: { x: box.width / 4, y: box.height / 2 } });
   await expect(page.getByText("没有采到不透明像素，请换个位置取色。")).toBeVisible();
-  await expect(sheet).toBeHidden();
   await quickPick.click();
   await canvas.click({ position: { x: box.width * 0.75, y: box.height / 2 } });
-  await expect(sheet.getByLabel("幕布十六进制色值")).toHaveValue("#00aa3d");
-  await page.keyboard.press("Escape");
-  await expect(toggle).toBeFocused();
-  await page.getByRole("tab", { name: "Alpha", exact: true }).click();
+  await expect(page.getByLabel("背景色十六进制值")).toHaveValue("#00aa3d");
   await expect(sheet).toBeHidden();
+  await page.getByRole("tab", { name: "Alpha", exact: true }).click();
   await page.getByRole("button", { name: "调透明度" }).click();
-  const alphaGroup = sheet.getByRole("button", { name: "透明度与形状" });
+  const alphaGroup = sheet.getByRole("button", { name: "透明度与轮廓" });
   await expect(alphaGroup).toBeFocused();
   await expect(alphaGroup).toHaveAttribute("aria-expanded", "true");
-  await expect(sheet.getByRole("button", { name: "色域与去溢色" })).toHaveAttribute("aria-expanded", "false");
+  await expect(sheet.getByRole("button", { name: "颜色范围与去色边" })).toHaveAttribute("aria-expanded", "false");
   await expect(sheet.getByRole("slider", { name: "边缘羽化" })).toBeInViewport();
 });
 
 test("空白页可先选和调节预设，导入后用作整段参数", async ({ page }) => {
   await page.goto("/");
-  const toggle = page.getByRole("button", { name: "键控参数" });
-  const hue = page.getByRole("slider", { name: "色相容差" });
-  await page.getByRole("combobox", { name: "选择处理预设" }).click();
-  await page.getByRole("option", { name: "洋红 · 保紫", exact: true }).click();
+  const toggle = page.getByRole("button", { name: "微调" });
+  const hue = page.getByRole("slider", { name: "背景容差" });
+  const cards = page.getByRole("radiogroup", { name: "背景预设" });
+  await cards.getByRole("radio", { name: /洋红 · 保紫/ }).click();
+  await expect(cards.getByRole("radio", { name: /洋红 · 保紫/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("button", { name: "从画面取色" })).toBeDisabled();
+  await toggle.click();
   await expect(hue).toHaveAttribute("aria-valuenow", "14");
-  await expect(page.getByRole("button", { name: "画面取色" })).toBeDisabled();
   await hue.press("ArrowRight");
   await expect(hue).toHaveAttribute("aria-valuenow", "15");
   await toggle.click();
@@ -333,10 +337,10 @@ test("空白页可先选和调节预设，导入后用作整段参数", async ({
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await toggle.click();
   await expect(hue).toHaveAttribute("aria-valuenow", "15");
-  await expect(page.getByRole("switch", { name: "启用色键" })).toHaveAttribute("aria-checked", "true");
+  await expect(cards.getByRole("radio", { name: /洋红 · 保紫.*已调整/ })).toHaveAttribute("aria-checked", "true");
 });
 
-test("画面上直接拖动对照线，底部滑杆和取色仍可用", async ({ page }) => {
+test("画面上直接拖动对照线，手柄可用键盘移动，取色仍可用", async ({ page }) => {
   await page.goto(walkUrl);
   const canvas = page.getByLabel("当前帧预览");
   const slider = page.getByRole("slider", { name: "对照分割线" });
@@ -350,13 +354,95 @@ test("画面上直接拖动对照线，底部滑杆和取色仍可用", async ({
   await page.mouse.move(bounds.x + bounds.width + 10, y, { steps: 4 });
   await page.mouse.up();
   await expect(slider).toHaveAttribute("aria-valuenow", "95");
+  await slider.focus();
   await slider.press("ArrowLeft");
-  await expect(slider).toHaveAttribute("aria-valuenow", "94");
+  await expect(slider).toHaveAttribute("aria-valuenow", "93");
   const result = canvas.locator("..").locator('canvas[aria-hidden="true"]');
-  await expect(result).toHaveCSS("clip-path", /94%\)$/);
+  await expect(result).toHaveCSS("clip-path", /93%\)$/);
 
-  await page.getByRole("button", { name: "画面取色" }).click();
+  await page.getByRole("button", { name: "从画面取色" }).click();
   await canvas.click({ position: { x: bounds.width / 5, y: 6 } });
-  await expect(page.getByRole("button", { name: "键控参数" })).toHaveAttribute("aria-expanded", "true");
-  await expect(slider).toHaveAttribute("aria-valuenow", "94");
+  await expect(page.getByText(/背景色已设为/)).toBeVisible();
+  await expect(slider).toHaveAttribute("aria-valuenow", "93");
+});
+
+const magentaPng = (seed: number) => Buffer.from(encode({
+  width: 4, height: 4, channels: 4, data: new Uint8Array(Array.from({ length: 16 }, (_, i) => i === 5 ? [seed, 90, 60, 255] : [230, 3, 187, 255]).flat()),
+}));
+
+test("H3 输出文件夹：source.json 当作帧清单，其它文件被忽略并说明", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "导入", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "导入素材" });
+  const source = {
+    schema_version: 1, label: "Gate Knight / E", size: [4, 4], provenance: { loop: false },
+    frames: [0, 1, 2].map(i => ({ path: `source/0000${i}.png`, duration: "1/24", index: i })),
+  };
+  await modal.getByLabel("选择要导入的文件", { exact: true }).setInputFiles([
+    { name: "00002.png", mimeType: "image/png", buffer: magentaPng(30) },
+    { name: "00000.png", mimeType: "image/png", buffer: magentaPng(10) },
+    { name: "00001.png", mimeType: "image/png", buffer: magentaPng(20) },
+    { name: "source.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(source)) },
+    { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") },
+  ]);
+  const summary = modal.getByLabel("导入内容");
+  await expect(summary).toContainText("3 张图片 · 按 source.json 排序，24 fps，不循环");
+  await expect(summary).toContainText("素材名：Gate Knight / E");
+  await expect(summary).toContainText("notes.txt（不支持的格式）");
+  await expect(modal.getByRole("alert")).toHaveCount(0);
+  await expect(modal.getByLabel(/帧率/)).toHaveCount(0);
+  await modal.getByRole("button", { name: "导入", exact: true }).click();
+  await expect(modal).toBeHidden();
+  await expect(page.getByText(/已导入 3 帧 · 约 24 fps，不循环（按 source.json） · 忽略 1 个文件/)).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "选择素材" })).toContainText("Gate Knight / E");
+  await expect(page.getByRole("switch", { name: "循环" })).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByText("0 ms / 125 ms", { exact: true })).toBeVisible();
+  // Imports keep the current behavior: the magenta screen gets the generic magenta values.
+  await expect(page.getByRole("radiogroup", { name: "背景预设" }).getByRole("radio", { name: /洋红 · 宽/ }))
+    .toHaveAttribute("aria-checked", "true");
+});
+
+test("阻断提示写明原因，重新选择后旧提示消失", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "导入", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "导入素材" });
+  const input = modal.getByLabel("选择要导入的文件", { exact: true });
+  const recipe = (name: string) => ({ name, mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ schema: "muxian.recipe/1", settings: { hue: 20 } })) });
+  await input.setInputFiles([recipe("a.recipe.json"), recipe("b.recipe.json")]);
+  await expect(modal.getByRole("alert")).toContainText("一次只能应用一份配方：a.recipe.json、b.recipe.json");
+  await expect(modal.getByRole("button", { name: "导入", exact: true })).toBeDisabled();
+  await input.setInputFiles([recipe("a.recipe.json")]);
+  await expect(modal.getByRole("alert")).toContainText("配方需要配合素材使用");
+  await input.setInputFiles([{ name: "x.png", mimeType: "image/png", buffer: magentaPng(1) }]);
+  await expect(modal.getByRole("alert")).toHaveCount(0);
+  await expect(modal.getByRole("button", { name: "导入", exact: true })).toBeEnabled();
+});
+
+test("把文件拖到页面任意位置会打开导入对话框", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /试用示例/ })).toHaveCount(2);
+  const bytes = [...magentaPng(5)];
+  await page.evaluate(data => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(data)], "drop.png", { type: "image/png" }));
+    for (const type of ["dragenter", "dragover", "drop"]) {
+      document.querySelector("main")!.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }
+  }, bytes);
+  const modal = page.getByRole("dialog", { name: "导入素材" });
+  await expect(modal).toBeVisible();
+  await expect(modal.getByLabel("导入内容")).toContainText("1 张图片 · drop.png");
+  await modal.getByRole("button", { name: "导入", exact: true }).click();
+  await expect(modal).toBeHidden();
+  await expect(page.getByText("4 × 4 px", { exact: true })).toBeVisible();
+});
+
+test("空白页的示例按钮直接载入示例，洋红示例使用保紫预设", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "试用示例 B 版骑士 · 右挥斩" }).click();
+  await mediaReady(page.getByLabel("当前帧预览")).toHaveAttribute("width", "704");
+  await expect(page.getByText(/已载入示例 · B 版骑士 · 右挥斩 · 预设「洋红 · 保紫」/)).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "背景预设" }).getByRole("radio", { name: /洋红 · 保紫/ }))
+    .toHaveAttribute("aria-checked", "true");
 });

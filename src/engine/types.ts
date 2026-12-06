@@ -42,6 +42,8 @@ export interface Clip {
 export interface Recipe {
   shared: Settings;
   overrides: Record<number, Settings>;
+  /** Preset the shared settings started from; lets the UI say "adjusted". */
+  preset?: string;
 }
 
 // Keep the file interface of the original local workbench.

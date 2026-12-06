@@ -3,6 +3,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { decode, encode } from "fast-png";
 import { asHex, estimateBorder } from "./key.js";
 import { assertSize, MAX_FRAMES } from "./raster";
+import type { ImportOptions } from "./import-plan";
 import { naturalOrder, openSequence } from "./sequence";
 import { uniformDurations } from "./timeline";
 import type { Clip, Frame, Raster } from "./types";
@@ -120,13 +121,14 @@ function clipId(frames: Frame[]) {
   return "local-" + hashBytes(new TextEncoder().encode(frames.map(f => f.hash + "/" + f.durationMs).join(","))).slice(0, 24);
 }
 
-export async function importMedia(files: File[], fps: number, progress: Progress): Promise<Clip> {
+/** `options.durationMs` keeps the caller's frame order and timing (from a sidecar such as source.json). */
+export async function importMedia(files: File[], fps: number, progress: Progress, options: ImportOptions = {}): Promise<Clip> {
   if (!files.length || files.length > MAX_FRAMES) throw new Error(`请选择 1–${MAX_FRAMES} 帧。`);
   if (files.reduce((sum, f) => sum + f.size, 0) > sourceBudget) throw new Error("本次导入超过 512 MiB。");
-  let loop = true;
+  let loop = options.loop ?? true;
   let declared: [number, number] | undefined;
   const first = files[0];
-  const label = files.length === 1 ? first.name : `导入序列 · ${files.length} 帧`;
+  const label = options.name ?? (files.length === 1 ? first.name : `导入序列 · ${files.length} 帧`);
   if (files.length === 1 && !/\.zip$/i.test(first.name)) {
     const bytes = new Uint8Array(await first.arrayBuffer());
     if (sniff(bytes) === "webp") {
@@ -163,8 +165,9 @@ export async function importMedia(files: File[], fps: number, progress: Progress
     loop = sequence.loop;
     declared = sequence.size;
   } else {
-    const order = [...files].sort((a, b) => naturalOrder.compare(a.name, b.name));
-    const times = uniformDurations(order.length, fps);
+    const given = options.durationMs?.length === files.length ? options.durationMs : undefined;
+    const order = given ? files : [...files].sort((a, b) => naturalOrder.compare(a.name, b.name));
+    const times = given ?? uniformDurations(order.length, fps);
     inputs = order.map((blob, i) => ({ name: blob.name, blob, durationMs: times[i] }));
   }
   let width = declared?.[0] ?? 0, height = declared?.[1] ?? 0;

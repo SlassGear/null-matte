@@ -64,7 +64,7 @@ def main():
         demos = [
             prepare(staged, id_="gate-knight-b-slash-native", title="B 版骑士 · 右挥斩",
                     detail="最终挥斩版本对应的洋红底原尺寸序列。保留完整 56 帧，不做像素化。",
-                    screen=read_json(attack_matte / "effective-recipe.json")["shared"]["color"], suggested="magenta",
+                    screen=read_json(attack_matte / "effective-recipe.json")["shared"]["color"], suggested="magenta-protect",
                     source_root=attack, source=read_json(attack / "run/raw-source/source.json"),
                     cut=read_json(attack_matte / "native/animation.json")),
             prepare(staged, id_="gate-knight-b-walk-native", title="B 版骑士 · 正面行走",

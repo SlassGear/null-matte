@@ -1,3 +1,4 @@
+import type { ImportOptions } from "./import-plan";
 import type { Clip, Frame, Raster, Recipe, Scale, Settings } from "./types";
 
 export interface RawPreview {
@@ -34,7 +35,7 @@ export interface ExportRequest {
 }
 
 export type Job = ExportRequest
-  | { kind: "import"; files: File[]; fps: number }
+  | { kind: "import"; files: File[]; fps: number; options?: ImportOptions }
   | PreviewRequest;
 
 export interface Results {

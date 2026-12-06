@@ -1,5 +1,5 @@
-import { Download, FolderOpen, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { Check, Download, FileImage, FolderOpen, Upload } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -7,9 +7,11 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { pickedFrom, planImport, type ImportPlan, type Picked } from "@/engine/import-plan";
 import { assertSize } from "@/engine/raster";
 import type { Clip, Scale } from "@/engine/types";
 import type { ExportKind } from "@/engine/worker-protocol";
+import { hasFiles, picksFromDrop } from "@/lib/drop-files";
 import { cn } from "@/lib/utils";
 
 export interface Activity {
@@ -34,50 +36,119 @@ interface ImportProps {
   onOpen(open: boolean): void;
   activity: Activity | null;
   error: string;
+  hasClip: boolean;
+  /** Files dropped elsewhere on the page; a new id replaces the selection. */
+  incoming: { id: number; picks: Picked[] } | null;
+  onClearError(): void;
   onCancel(): void;
-  onImport(files: File[], fps: number): Promise<boolean>;
+  onImport(plan: ImportPlan, fps: number): Promise<boolean>;
+}
+
+const fpsText = (fps: number) => Math.abs(fps - Math.round(fps)) < 0.01 ? String(Math.round(fps)) : `约 ${Math.round(fps)}`;
+const folderInput = { webkitdirectory: "", directory: "" } as Record<string, string>;
+
+function describe(plan: ImportPlan) {
+  const lines: string[] = [];
+  const first = plan.media[0];
+  if (plan.kind === "images") {
+    const how = plan.manifest
+      ? `按 ${plan.manifest.name} 排序${plan.manifest.fps ? `，${fpsText(plan.manifest.fps)} fps` : ""}` +
+        (plan.manifest.loop === false ? "，不循环" : plan.manifest.loop ? "，循环" : "")
+      : "按文件名排序";
+    lines.push(`${plan.media.length} 张图片 · ${how}`);
+  } else if (plan.kind === "still") lines.push(`1 张图片 · ${first.name}`);
+  else if (plan.kind === "webp") lines.push(`WebP · ${first.name}（动画保留原时长）`);
+  else if (plan.kind === "zip") lines.push(`序列 ZIP · ${first.name}`);
+  if (plan.options.name && plan.kind === "images") lines.push(`素材名：${plan.options.name}`);
+  if (plan.recipe) lines.push(`配方：${plan.recipe.name}`);
+  return lines;
 }
 
 export function ImportDialog(props: ImportProps) {
-  const input = useRef<HTMLInputElement>(null);
-  const [files, setFiles] = useState<File[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const dirInput = useRef<HTMLInputElement>(null);
+  const [picks, setPicks] = useState<Picked[]>([]);
+  const [plan, setPlan] = useState<ImportPlan | null>(null);
   const [fps, setFps] = useState(24);
   const [hover, setHover] = useState(false);
   const importing = props.activity?.kind === "import";
-  return <Dialog open={props.open} onOpenChange={props.onOpen}>
+  const { onClearError, incoming, hasClip } = props;
+
+  const choose = useCallback((next: Picked[]) => {
+    setPicks(next);
+    setPlan(null);
+    onClearError();
+  }, [onClearError]);
+  useEffect(() => { if (incoming) choose(incoming.picks); }, [incoming, choose]);
+  useEffect(() => {
+    if (!picks.length) { setPlan(null); return; }
+    let live = true;
+    void planImport(picks, hasClip).then(next => { if (live) setPlan(next); });
+    return () => { live = false; };
+  }, [picks, hasClip]);
+
+  function openChange(open: boolean) {
+    if (!open) { setPicks([]); setHover(false); }
+    props.onOpen(open);
+  }
+  const fpsValid = fps >= 1 && fps <= 120;
+  const ready = !!plan && !plan.blocking && (plan.media.length > 0 || !!plan.recipe) && (!plan.needsFps || fpsValid);
+  const shownIgnored = plan?.ignored.slice(0, 4) ?? [];
+  return <Dialog open={props.open} onOpenChange={openChange}>
     <DialogContent>
       <DialogHeader>
-        <DialogTitle>导入素材与配方</DialogTitle>
-        <DialogDescription>选择静图、PNG 序列／ZIP、动画 WebP 或配方 JSON。文件留在浏览器内。</DialogDescription>
+        <DialogTitle>导入素材</DialogTitle>
+        <DialogDescription>图片、PNG 序列文件夹、序列 ZIP、动画 WebP，可附带配方 JSON。只在本机浏览器处理，不会上传。</DialogDescription>
       </DialogHeader>
       <div className={cn("rounded-md border border-dashed p-5 text-center", hover && "bg-accent")}
-        onDragOver={e => { e.preventDefault(); if (!importing) setHover(true); }}
+        onDragOver={e => { e.preventDefault(); if (!importing && hasFiles(e)) setHover(true); }}
         onDragLeave={() => setHover(false)} onDrop={e => {
           e.preventDefault();
           setHover(false);
-          if (!importing) setFiles(Array.from(e.dataTransfer.files));
+          if (!importing) void picksFromDrop(e.dataTransfer).then(choose);
         }}>
-        <input ref={input} type="file" multiple aria-label="选择要导入的文件" className="sr-only" tabIndex={-1}
-          accept=".png,.jpg,.jpeg,.webp,.zip,.json,image/png,image/jpeg,image/webp,application/zip"
-          onChange={e => { setFiles(Array.from(e.target.files ?? [])); e.currentTarget.value = ""; }} />
-        <Button type="button" variant="outline" onClick={() => input.current?.click()} disabled={importing}>
-          <FolderOpen />选择文件
-        </Button>
-        <p className="mt-2 text-xs text-muted-foreground">
-          {files.length ? `已选择 ${files.length} 个文件 · ${files[0].name}` : "也可以拖入这个区域。"}
-        </p>
+        <input ref={fileInput} type="file" multiple aria-label="选择要导入的文件" className="sr-only" tabIndex={-1}
+          accept=".png,.jpg,.jpeg,.webp,.zip,.json,image/png,image/jpeg,image/webp,application/zip,application/json"
+          onChange={e => { choose(pickedFrom(e.target.files ?? [])); e.currentTarget.value = ""; }} />
+        <input ref={dirInput} type="file" aria-label="选择要导入的文件夹" className="sr-only" tabIndex={-1} {...folderInput}
+          onChange={e => { choose(pickedFrom(e.target.files ?? [])); e.currentTarget.value = ""; }} />
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button type="button" variant="outline" onClick={() => fileInput.current?.click()} disabled={importing}>
+            <FileImage />选择文件
+          </Button>
+          <Button type="button" variant="outline" onClick={() => dirInput.current?.click()} disabled={importing}>
+            <FolderOpen />选择文件夹
+          </Button>
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">也可以把文件或整个文件夹拖进来。</p>
       </div>
-      <div className="space-y-1">
-        <Label htmlFor="import-fps">无时序时的帧率</Label>
-        <Input id="import-fps" type="number" min={1} max={120} className="max-w-28" value={fps || ""}
-          disabled={importing} onChange={e => setFps(Number(e.target.value))} />
-        <p className="text-xs text-muted-foreground">已有 WebP 或 ZIP 时序时原样保留。多张图片必须同尺寸。</p>
-      </div>
+      {picks.length > 0 && <div className="space-y-1.5 text-sm" role="group" aria-live="polite" aria-label="导入内容">
+        {!plan ? <p className="text-muted-foreground">正在检查 {picks.length} 个文件…</p> : <>
+          {describe(plan).map(line => <p key={line} className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" />{line}</p>)}
+          {plan.notes.map(line => <p key={line} className="text-xs text-muted-foreground">{line}</p>)}
+          {plan.ignored.length > 0 && <p className="text-xs text-muted-foreground">
+            已忽略 {plan.ignored.length} 个：{shownIgnored.map(i => `${i.name}（${i.reason}）`).join("、")}
+            {plan.ignored.length > shownIgnored.length && " 等"}
+          </p>}
+          {plan.blocking && <p role="alert" className="text-sm text-destructive">{plan.blocking}</p>}
+        </>}
+      </div>}
+      {plan?.needsFps && <div className="space-y-1">
+        <Label htmlFor="import-fps">帧率（文件里没有时长时使用）</Label>
+        <div className="flex items-center gap-2">
+          <Input id="import-fps" type="number" min={1} max={120} className="max-w-24" value={fps || ""}
+            disabled={importing} onChange={e => setFps(Number(e.target.value))} />
+          <span className="text-xs text-muted-foreground">
+            {fpsValid ? `fps · 每帧约 ${Math.round(1000 / fps)} ms` : "请输入 1–120"}
+          </span>
+        </div>
+        {plan.kind === "zip" && <p className="text-xs text-muted-foreground">ZIP 内带 animation.json 时按其中的时长。</p>}
+      </div>}
       {props.error && <p role="alert" className="text-sm text-destructive">{props.error}</p>}
       {importing && props.activity && <WorkProgress activity={props.activity} cancel={props.onCancel} />}
       <DialogFooter>
-        <Button disabled={!files.length || !!props.activity || fps < 1 || fps > 120}
-          onClick={() => void props.onImport(files, fps).then(ok => { if (ok) setFiles([]); })}><Upload />导入</Button>
+        <Button disabled={!ready || !!props.activity}
+          onClick={() => plan && void props.onImport(plan, fps).then(ok => { if (ok) setPicks([]); })}><Upload />导入</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>;

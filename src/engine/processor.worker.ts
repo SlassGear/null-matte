@@ -78,7 +78,7 @@ self.onmessage = async ({ data }: MessageEvent<{ id: number; job: Job }>) => {
       if (resized) transfer.push(resized.data.buffer);
       send({ id, event: "done", value: { raw, keyed, resized, transparent, partial, pixels } }, transfer);
     } else if (job.kind === "import") {
-      send({ id, event: "done", value: await importMedia(job.files, job.fps, progress) });
+      send({ id, event: "done", value: await importMedia(job.files, job.fps, progress, job.options) });
     } else {
       send({ id, event: "done", value: await exportClip(job, progress) });
     }

@@ -1,19 +1,21 @@
-import { Download, FileJson, Moon, SlidersHorizontal, Sun, Upload } from "lucide-react";
+import { Download, Ellipsis, FileJson, FileUp, Moon, SlidersHorizontal, Sun, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Library } from "@/components/library";
 import { ExportDialog, ImportDialog, WorkProgress, type Activity } from "@/components/media-dialogs";
-import { PickColorButton, PresetPicker, SettingsPanel, type AdvancedGroup, type SettingsPanelProps } from "@/components/settings-panel";
-import { Badge } from "@/components/ui/badge";
+import { EstimateButton, PickColorButton, PresetCards, ScreenColor, SettingsPanel, type AdvancedGroup, type SettingsPanelProps } from "@/components/settings-panel";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Viewer, type PreviewView } from "@/components/viewer";
 import { asHex, defaults, estimateBorder } from "@/engine/key.js";
-import { exportRecipe, importRecipe, initialRecipe, normalize, parseRecipe, settingsForPreset, type Preset } from "@/engine/recipes";
+import { pickedFrom, planImport, type ImportPlan, type Picked } from "@/engine/import-plan";
+import { exportRecipe, importRecipe, initialRecipe, normalize, presets, presetState, settingsForPreset, untouched, type Preset } from "@/engine/recipes";
 import { offsets } from "@/engine/timeline";
 import type { Clip, Recipe, Scale, Settings } from "@/engine/types";
 import type { ExportKind, FramePreview, PreviewRequest } from "@/engine/worker-protocol";
 import { BufferedPlayback, type PlaybackBuffer } from "@/lib/buffered-playback";
 import { getDemos, loadDemo, type Demo } from "@/lib/demos";
+import { hasFiles, picksFromDrop } from "@/lib/drop-files";
 import { Processor } from "@/lib/worker-client";
 
 const storagePrefix = "sequence-frame-keyer/v1/";
@@ -112,7 +114,10 @@ export default function App() {
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
-  const [advancedGroup, setAdvancedGroup] = useState<AdvancedGroup>("");
+  const [advancedGroup, setAdvancedGroup] = useState<AdvancedGroup>(() => readStored<AdvancedGroup>("advanced", ""));
+  const [incoming, setIncoming] = useState<{ id: number; picks: Picked[] } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const recipeInput = useRef<HTMLInputElement>(null);
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop);
   const panelToggle = useRef<HTMLButtonElement>(null);
   const panelScroll = useRef<HTMLDivElement>(null);
@@ -156,6 +161,7 @@ export default function App() {
   }, [dark]);
   useEffect(() => { store("recipes", recipes); }, [recipes]);
   useEffect(() => { store("presets", custom); }, [custom]);
+  useEffect(() => { store("advanced", advancedGroup); }, [advancedGroup]);
   useEffect(() => {
     const runner = new LatestPreview();
     previewer.current = runner;
@@ -181,17 +187,17 @@ export default function App() {
     stopPlayback();
     setPicking(false);
     setLoop(next.loop);
-    if (next.id !== selected) setAdvancedGroup("");
     setRecipeState(prior => {
       if (!imported && !prior.draft) return prior;
       const current = prior.recipes[next.id] ?? initialRecipe(next);
       const applied = imported ?? (prior.draft ? {
         ...current,
         shared: normalize(prior.draft.changes, settingsForPreset(prior.draft.preset, next.screen)),
+        preset: prior.draft.preset.id,
       } : current);
       return { draft: null, recipes: { ...prior.recipes, [next.id]: applied } };
     });
-  }, [selected, stopPlayback]);
+  }, [stopPlayback]);
 
   const cancel = useCallback(() => {
     task.current?.stop();
@@ -213,8 +219,16 @@ export default function App() {
         if (task.current === active) setActivity({ kind: "demo", label: "读取示例", done, total });
       });
       if (task.current !== active) return;
+      // A stored recipe that is just an untuned preset follows the catalog's current suggestion.
+      setRecipeState(prior => {
+        if (!untouched(prior.recipes[next.id], next.screen)) return prior;
+        const recipes = { ...prior.recipes };
+        delete recipes[next.id];
+        return { ...prior, recipes };
+      });
       selectClip(next, frame);
-      setNotice(`示例已加载 · ${demo.detail}`);
+      const suggested = presets.find(p => p.id === demo.suggested);
+      setNotice(`已载入示例 · ${demo.title}${suggested ? ` · 预设「${suggested.title}」` : ""}`);
       history.replaceState(null, "", "#demo=" + encodeURIComponent(demo.id) + "&frame=" + (frame + 1));
     } catch (reason) {
       if (task.current === active) setError(errorText(reason));
@@ -327,7 +341,6 @@ export default function App() {
   }
   function closePanel() {
     setPanelOpen(false);
-    setAdvancedGroup("");
   }
   function togglePicking() {
     if (picking) { setPicking(false); return; }
@@ -374,24 +387,29 @@ export default function App() {
       return;
     }
     if (recipe?.overrides[index]) pin();
-    else mutateRecipe(prior => ({ ...prior, shared: initialRecipe(clip).shared }));
+    else {
+      const initial = initialRecipe(clip);
+      mutateRecipe(prior => ({ ...prior, shared: initial.shared, preset: initial.preset }));
+    }
   }
   function usePreset(preset: Preset) {
+    setPicking(false);
     if (clip) {
-      addSettings(settingsForPreset(preset, clip.screen));
-      setNotice(`已应用预设 · ${preset.title}`);
+      const values = settingsForPreset(preset, clip.screen);
+      mutateRecipe(prior => prior.overrides[index]
+        ? { ...prior, overrides: { ...prior.overrides, [index]: values } }
+        : { ...prior, shared: values, preset: preset.id });
+      setNotice(`已使用预设 · ${preset.title}${recipe?.overrides[index] ? "（仅当前帧）" : ""}`);
     } else {
       setRecipeState(prior => ({ ...prior, draft: { preset, changes: {} } }));
       setNotice(`已预选 · ${preset.title}，载入素材后应用。`);
     }
-    openPanel();
   }
   function sample(color: string | null) {
     setPicking(false);
     if (!color) { setNotice("没有采到不透明像素，请换个位置取色。"); return; }
     addSettings({ color, enabled: true });
-    setNotice(`目标底色已设为 ${color.toUpperCase()}。`);
-    openPanel();
+    setNotice(`背景色已设为 ${color.toUpperCase()}。`);
   }
   function samplePixel(x: number, y: number) {
     if (!preview || !ready) return;
@@ -400,29 +418,37 @@ export default function App() {
     sample(rgba[3] > 245 ? asHex(Array.from(rgba.subarray(0, 3))) : null);
   }
 
-  async function doImport(files: File[], fps: number) {
+  async function doImport(plan: ImportPlan, fps: number) {
     if (task.current) return false;
-    const json = files.filter(f => /\.json$/i.test(f.name));
-    const media = files.filter(f => !/\.json$/i.test(f.name));
-    if (json.length > 1) { setError("每次只导入一份配方 JSON。"); return false; }
-    const processor = media.length ? new Processor() : null;
+    const processor = plan.media.length ? new Processor() : null;
     const active = { stop: () => processor?.close() };
     task.current = active;
     setError("");
     stopPlayback();
     setActivity({ kind: "import", label: "解码素材", done: 0, total: 0 });
     try {
-      const file = json[0] ? parseRecipe(JSON.parse(await json[0].text())) : null;
-      const next = processor ? await processor.request<"import">({ kind: "import", files: media, fps },
+      const next = processor ? await processor.request<"import">({ kind: "import", files: plan.media, fps, options: plan.options },
         (done, total) => { if (task.current === active) setActivity({ kind: "import", label: "解码素材", done, total }); }) : clip;
-      if (!next) throw new Error("先导入原素材或加载对应示例，再应用配方。");
+      if (!next) throw new Error("配方需要配合素材使用：请先载入素材，再导入配方。");
       if (task.current !== active) return false;
-      const imported = file ? importRecipe(next, file) : null;
+      const imported = plan.recipe ? importRecipe(next, plan.recipe.data) : null;
       selectClip(next, imported?.frame, imported?.recipe);
       if (processor) history.replaceState(null, "", location.pathname + location.search);
-      setNotice(imported
-        ? imported.skipped ? `已应用整段配方，跳过 ${imported.skipped} 个不匹配的单帧覆盖。` : "配方已应用。"
-        : `已导入 ${next.frames.length} 帧。${next.hadZeroDuration ? " WebP 中的零时长帧按 1 ms 处理。" : ""}`);
+      const parts: string[] = [];
+      if (processor) {
+        const total = next.frames.reduce((sum, f) => sum + f.durationMs, 0);
+        parts.push(`已导入 ${next.frames.length} 帧`);
+        if (next.frames.length > 1) {
+          parts.push(`约 ${Math.round(next.frames.length * 1000 / total)} fps${next.loop ? "" : "，不循环"}` +
+            (plan.manifest ? `（按 ${plan.manifest.name}）` : ""));
+        }
+      }
+      if (imported) {
+        parts.push(imported.skipped ? `已应用配方，跳过 ${imported.skipped} 个不匹配的单帧设置` : "已应用配方");
+      }
+      if (plan.ignored.length) parts.push(`忽略 ${plan.ignored.length} 个文件`);
+      if (next.hadZeroDuration) parts.push("WebP 中的零时长帧按 1 ms 处理");
+      setNotice(parts.join(" · ") + "。");
       setImportOpen(false);
       return true;
     } catch (reason) {
@@ -432,6 +458,12 @@ export default function App() {
       processor?.close();
       if (task.current === active) { task.current = null; setActivity(null); }
     }
+  }
+  async function importRecipeFile(files: FileList | null) {
+    const plan = await planImport(pickedFrom(files ?? []), !!clip);
+    if (plan.blocking) setError(plan.blocking);
+    else if (!plan.recipe || plan.media.length) setError("这个文件不是本工具导出的配方 JSON（muxian.recipe/1）。");
+    else await doImport(plan, 24);
   }
 
   async function doExport(format: ExportKind, scale?: Scale) {
@@ -465,20 +497,67 @@ export default function App() {
     download(new Blob([json], { type: "application/json" }), filename(clip) + ".recipe.json");
     setNotice("已导出配方 JSON，包含整段参数和单帧覆盖。");
   }
-  function showImport(open: boolean) { setError(""); setImportOpen(open); }
+  function showImport(open: boolean) { setError(""); setImportOpen(open); if (!open) setIncoming(null); }
+  const clearError = useCallback(() => setError(""), []);
   function showExport(open: boolean) { setError(""); setExportOpen(open); }
+  // Files dropped anywhere open the import dialog instead of letting the browser navigate to them.
+  const dragDepth = useRef(0);
+  useEffect(() => {
+    const enter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth.current++;
+      setDragging(true);
+    };
+    const over = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); };
+    const leave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (!dragDepth.current) setDragging(false);
+    };
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      dragDepth.current = 0;
+      setDragging(false);
+      if (e.defaultPrevented || !e.dataTransfer) return; // the dialog's own drop zone handled it
+      e.preventDefault();
+      if (task.current) { setNotice("正在处理，完成后再拖入。"); return; }
+      void picksFromDrop(e.dataTransfer).then(picks => {
+        setError("");
+        setIncoming({ id: Date.now(), picks });
+        setImportOpen(true);
+      });
+    };
+    addEventListener("dragenter", enter);
+    addEventListener("dragover", over);
+    addEventListener("dragleave", leave);
+    addEventListener("drop", drop);
+    return () => {
+      removeEventListener("dragenter", enter);
+      removeEventListener("dragover", over);
+      removeEventListener("dragleave", leave);
+      removeEventListener("drop", drop);
+    };
+  }, []);
+
+  const pinned = !!recipe?.overrides[index];
+  // Before anything is loaded or chosen there is no preset to highlight.
+  const presetInfo = clip || draft
+    ? presetState(settings, clip?.screen ?? null, clip ? recipe?.preset : draft?.preset.id, custom)
+    : { id: undefined, adjusted: false, base: undefined };
+  const estimate = () => { if (preview && ready) sample(estimateBorder(preview.raw)); };
   const settingProps: SettingsPanelProps = {
-    settings, disabled: !clip && !draft, hasClip: !!clip, pinned: !!recipe?.overrides[index], picking, canSample,
+    settings, base: presetInfo.adjusted ? presetInfo.base : undefined,
+    disabled: !clip && !draft, hasClip: !!clip, pinned,
     pendingTitle: draft?.preset.title,
     advancedGroup, onAdvancedChange: setAdvancedGroup, alphaTrigger,
-    custom, onChange: addSettings, onPreset: usePreset,
+    onChange: addSettings,
     onSavePreset: name => {
       setCustom(values => [...values.filter(v => v.title !== name),
-        { id: "custom-" + Date.now(), title: name, settings: { ...settings }, detail: "我的处理预设" }]);
+        { id: "custom-" + Date.now(), title: name, settings: { ...settings }, detail: "我保存的预设。" }]);
       setNotice(`已保存预设 · ${name}`);
     },
-    onPin: pin, onReset: reset, onPick: togglePicking,
-    onEstimate: () => { if (preview && ready) sample(estimateBorder(preview.raw)); },
+    onPin: pin, onReset: reset,
   };
   const showProgress = activity &&
     (!importOpen || activity.kind !== "import") && (!exportOpen || activity.kind !== "export");
@@ -491,12 +570,21 @@ export default function App() {
           <p className="mt-1 text-xs text-muted-foreground">逐帧调参、对照预览，批量导出透明素材。</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="secondary" className="hidden sm:inline-flex">仅本机处理</Badge>
           <Button size="sm" variant="outline" onClick={() => showImport(true)} disabled={!!activity}>
             <Upload />导入
           </Button>
-          <Button size="sm" variant="outline" onClick={saveRecipe} disabled={!clip}><FileJson />导出配方</Button>
           <Button size="sm" onClick={() => showExport(true)} disabled={!clip || !!activity}><Download />导出</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon-sm" variant="ghost" aria-label="更多"><Ellipsis /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem disabled={!clip} onSelect={saveRecipe}><FileJson />导出配方</DropdownMenuItem>
+              <DropdownMenuItem disabled={!!activity} onSelect={() => recipeInput.current?.click()}><FileUp />导入配方</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <input ref={recipeInput} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1}
+            aria-label="选择配方 JSON" onChange={e => { void importRecipeFile(e.target.files); e.currentTarget.value = ""; }} />
           <Button size="icon-sm" variant="ghost" aria-label={dark ? "切换浅色" : "切换深色"} onClick={() => setDark(v => !v)}>
             {dark ? <Sun /> : <Moon />}
           </Button>
@@ -509,33 +597,35 @@ export default function App() {
       {error && !importOpen && !exportOpen && <div className="px-4 pt-3">
         <p className="rounded-md border border-destructive/30 p-2 text-sm text-destructive" role="alert">{error}</p>
       </div>}
-      <div role="group" aria-label="抠图工具" className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
-        {desktop ? (
-          <Button ref={panelToggle} size="sm" variant={panelOpen ? "secondary" : "outline"}
-            aria-expanded={panelOpen} aria-controls={panelOpen ? settingsPanelId : undefined}
-            onClick={() => panelOpen ? closePanel() : openPanel()}>
-            <SlidersHorizontal />键控参数
-          </Button>
-        ) : <Sheet open={panelOpen} onOpenChange={open => open ? openPanel() : closePanel()}>
-          <SheetTrigger asChild>
-            <Button size="sm" variant="outline"><SlidersHorizontal />键控参数</Button>
-          </SheetTrigger>
-          <SheetContent side="left" className="w-[min(90vw,22rem)]" onOpenAutoFocus={event => {
-            if (advancedGroup === "alpha" && revealAlphaControls()) event.preventDefault();
-          }}>
-            <SheetHeader><SheetTitle>键控参数</SheetTitle><SheetDescription>整段参数和当前帧的独立设置。</SheetDescription></SheetHeader>
-            <div ref={panelScroll} className="min-h-0 flex-1 overflow-auto"><SettingsPanel {...settingProps} /></div>
-          </SheetContent>
-        </Sheet>}
-        {!panelOpen && <>
-          <PresetPicker custom={custom} onPreset={usePreset} pendingTitle={draft?.preset.title} compact />
+      <div role="group" aria-label="抠图工具" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2">
+        <PresetCards custom={custom} active={presetInfo.id} adjusted={presetInfo.adjusted} onPreset={usePreset} />
+        <div className="flex flex-wrap items-center gap-2">
+          <ScreenColor settings={settings} disabled={!clip && !draft} onChange={addSettings} />
           <PickColorButton picking={picking} canSample={canSample} onPick={togglePicking} />
-        </>}
+          <EstimateButton canSample={canSample} onEstimate={estimate} />
+          {desktop ? (
+            <Button ref={panelToggle} size="sm" variant={panelOpen ? "secondary" : "outline"}
+              aria-expanded={panelOpen} aria-controls={panelOpen ? settingsPanelId : undefined}
+              onClick={() => panelOpen ? closePanel() : openPanel()}>
+              <SlidersHorizontal />微调
+            </Button>
+          ) : <Sheet open={panelOpen} onOpenChange={open => open ? openPanel() : closePanel()}>
+            <SheetTrigger asChild>
+              <Button size="sm" variant="outline"><SlidersHorizontal />微调</Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-[min(90vw,22rem)]" onOpenAutoFocus={event => {
+              if (advancedGroup === "alpha" && revealAlphaControls()) event.preventDefault();
+            }}>
+              <SheetHeader className="sr-only"><SheetTitle>微调</SheetTitle><SheetDescription>整段参数和当前帧的独立设置。</SheetDescription></SheetHeader>
+              <div ref={panelScroll} className="min-h-0 flex-1 overflow-auto"><SettingsPanel {...settingProps} /></div>
+            </SheetContent>
+          </Sheet>}
+        </div>
       </div>
       <div className={panelOpen
         ? "grid grid-cols-1 lg:grid-cols-[278px_200px_minmax(0,1fr)] xl:grid-cols-[288px_224px_minmax(0,1fr)]"
         : "grid grid-cols-1 lg:grid-cols-[200px_minmax(0,1fr)] xl:grid-cols-[224px_minmax(0,1fr)]"}>
-        {desktop && panelOpen && <aside id={settingsPanelId} aria-label="键控参数" className="border-r">
+        {desktop && panelOpen && <aside id={settingsPanelId} aria-label="微调" className="border-r">
           <div ref={panelScroll} className="max-h-[calc(100dvh-9rem)] overflow-y-auto"><SettingsPanel {...settingProps} /></div>
         </aside>}
         <div className="order-3 border-t lg:order-none lg:border-t-0 lg:border-r">
@@ -549,10 +639,18 @@ export default function App() {
           time={timeline[index] ?? 0} playing={playing} loop={loop} picking={picking} busy={!!clip && !ready} buffer={buffer}
           view={view} onView={changeView} onSeek={seek} onPlay={togglePlay} onLoop={changeLoop}
           onPixel={samplePixel} onOpen={() => showImport(true)}
+          demos={demos} demoBusy={!!activity} onDemo={demo => void loadExample(demo)}
           onAdjustAlpha={() => openPanel("alpha")} />
       </div>
     </main>
-    <ImportDialog open={importOpen} onOpen={showImport} activity={activity} error={error} onCancel={cancel} onImport={doImport} />
+    <ImportDialog open={importOpen} onOpen={showImport} activity={activity} error={error} hasClip={!!clip}
+      incoming={incoming} onClearError={clearError} onCancel={cancel} onImport={doImport} />
+    {dragging && !importOpen && !activity && <div aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-background/70 backdrop-blur-sm">
+      <div className="rounded-lg border-2 border-dashed border-primary bg-background px-6 py-4 text-sm font-medium">
+        松开以导入图片、序列文件夹或 ZIP
+      </div>
+    </div>}
     {clip && <ExportDialog key={clip.id} open={exportOpen} onOpen={showExport} clip={clip} frame={index} activity={activity}
       error={error} onCancel={cancel} onExport={(kind, scale) => void doExport(kind, scale)} />}
   </div>;

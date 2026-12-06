@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, ChevronsLeftRight, Pause, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsLeftRight, Pause, Play, Upload } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Clip, Raster } from "@/engine/types";
 import type { FramePreview } from "@/engine/worker-protocol";
 import type { PlaybackBuffer } from "@/lib/buffered-playback";
+import { demoUrl, type Demo } from "@/lib/demos";
 
 export type PreviewView = "compare" | "original" | "result" | "alpha";
 type Backdrop = "checker" | "black" | "white" | "gray";
@@ -55,6 +56,9 @@ interface ViewerProps {
   onPixel(x: number, y: number): void;
   onOpen(): void;
   onAdjustAlpha(): void;
+  demos: Demo[];
+  demoBusy: boolean;
+  onDemo(demo: Demo): void;
 }
 
 export function Viewer(props: ViewerProps) {
@@ -184,30 +188,49 @@ export function Viewer(props: ViewerProps) {
               }} />
             {view === "compare" && <canvas ref={resultLayer} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full"
               style={{ clipPath: `inset(0 0 0 ${split}%)`, imageRendering: "pixelated" }} />}
-            {comparing && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-neutral-500"
+            {comparing && <div className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-neutral-500"
               style={{ left: `${split}%` }}>
-              <div className="absolute top-1/2 left-1/2 grid size-7 -translate-1/2 place-items-center rounded-full border bg-background text-foreground">
+              <div role="slider" tabIndex={0} aria-label="对照分割线" aria-valuemin={splitMin} aria-valuemax={splitMax}
+                aria-valuenow={split} aria-valuetext={`原图占 ${split}%`}
+                onKeyDown={event => {
+                  const step = event.shiftKey ? 10 : 2;
+                  const next = event.key === "ArrowLeft" ? split - step : event.key === "ArrowRight" ? split + step
+                    : event.key === "Home" ? splitMin : event.key === "End" ? splitMax : null;
+                  if (next === null) return;
+                  event.preventDefault();
+                  setSplit(Math.min(splitMax, Math.max(splitMin, next)));
+                }}
+                className="absolute top-1/2 left-1/2 grid size-7 -translate-1/2 place-items-center rounded-full border bg-background text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none">
                 <ChevronsLeftRight className="size-4" />
               </div>
             </div>}
           </div>
         </div> : <div className="grid h-full w-full place-items-center p-6">
-          <div className="space-y-3 text-center text-sm text-muted-foreground">
-            <p>{clip ? "正在准备当前帧…" : "先载入一段素材，再逐帧调色键。"}</p>
-            {!clip && <Button variant="outline" onClick={props.onOpen}>导入素材</Button>}
-          </div>
+          {clip ? <p className="text-sm text-muted-foreground">正在准备当前帧…</p> :
+          <div className="max-w-md space-y-4 text-center text-sm">
+            <div className="space-y-1">
+              <p className="font-medium">导入绿幕或洋红底的图片、序列帧</p>
+              <p className="text-xs text-muted-foreground">选好背景预设，左右拖动对照线检查边缘，然后导出透明 PNG 或 WebP。</p>
+            </div>
+            <Button onClick={props.onOpen}><Upload />导入素材</Button>
+            <p className="text-xs text-muted-foreground">也可以把文件或整个文件夹拖进页面。</p>
+            {props.demos.length > 0 && <div className="space-y-2 border-t pt-3">
+              <p className="text-xs text-muted-foreground">没有素材？先试试示例：</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {props.demos.map(demo => <Button key={demo.id} variant="outline" size="sm" disabled={props.demoBusy}
+                  onClick={() => props.onDemo(demo)} aria-label={`试用示例 ${demo.title}`}>
+                  <img src={demoUrl(demo.poster)} alt="" className="size-5 rounded-sm object-contain" />{demo.title}
+                </Button>)}
+              </div>
+            </div>}
+          </div>}
         </div>}
         {preview && view === "compare" && <div className="pointer-events-none absolute inset-x-2 top-2 flex justify-between">
           <Badge variant="secondary">原图</Badge><Badge variant="secondary">结果</Badge>
         </div>}
         {props.picking && <Badge role="status" className="pointer-events-none absolute bottom-2 left-2">点选画面上的幕布像素 · Esc 取消</Badge>}
       </div>
-      {view === "compare" && <div className="flex items-center gap-3">
-        <Label className="shrink-0 text-xs">分割线</Label>
-        <Slider aria-label="对照分割线" min={splitMin} max={splitMax} value={[split]} disabled={!preview}
-          onValueChange={([v]) => setSplit(v)} />
-        {preview && <span className="shrink-0 text-xs text-muted-foreground">可在图上拖动</span>}
-      </div>}
+      {view === "compare" && preview && <p className="text-xs text-muted-foreground">左右拖动画面中的竖线，对比原图和结果。</p>}
       <div className="flex flex-wrap items-center gap-2 border-t pt-3">
         <Button variant="outline" size="icon-sm" aria-label="上一帧" disabled={props.frame < 1 || !n}
           onClick={() => props.onSeek(props.frame - 1)}><ChevronLeft /></Button>

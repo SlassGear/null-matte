@@ -9,16 +9,16 @@ export interface Preset {
 }
 
 export const presets: readonly Preset[] = [
-  { id: "green", title: "绿幕", detail: "常规绿底、保留深色轮廓", settings: defaults("#04ed0d") },
-  { id: "magenta", title: "洋红", detail: "常规洋红底、清理边缘串色", settings: defaults("#e603bb") },
+  { id: "green", title: "绿幕", detail: "常规绿底，保留深色轮廓。", settings: defaults("#04ed0d") },
   {
     id: "magenta-protect",
     title: "洋红 · 保紫",
-    detail: "缩窄色域，减少紫色披风和描边误抠",
+    detail: "推荐用于洋红底。缩窄色域，紫色披风、描边不会被误抠。",
     settings: { ...defaults("#e603bb"), hue: 14, sat: 76, value: 50, soft: 12 },
   },
-  { id: "yellow", title: "黄幕", detail: "高亮黄底", settings: defaults("#f4ef00") },
-  { id: "alpha", title: "保留原 Alpha", detail: "已透明素材通过，保留已有透明度", settings: defaults(null) },
+  { id: "magenta", title: "洋红 · 宽", detail: "色域更宽，抠得更干净，但紫色、粉色部分可能被一起抠掉。", settings: defaults("#e603bb") },
+  { id: "yellow", title: "黄幕", detail: "高亮黄底。", settings: defaults("#f4ef00") },
+  { id: "alpha", title: "保留透明", detail: "素材已经是透明底时使用，只保留原有透明度，不做色键。", settings: defaults(null) },
 ];
 
 export function normalize(candidate: Partial<Settings> | undefined, seed: Settings): Settings {
@@ -36,12 +36,32 @@ export function normalize(candidate: Partial<Settings> | undefined, seed: Settin
 
 export function initialRecipe(clip: Clip): Recipe {
   const suggested = presets.find(p => p.id === clip.suggested);
-  return {
-    shared: suggested
-      ? normalize(suggested.settings.enabled && clip.screen ? { ...suggested.settings, color: clip.screen } : suggested.settings, defaults(clip.screen))
-      : defaults(clip.screen),
-    overrides: {},
-  };
+  const shared = suggested
+    ? normalize(suggested.settings.enabled && clip.screen ? { ...suggested.settings, color: clip.screen } : suggested.settings, defaults(clip.screen))
+    : defaults(clip.screen);
+  return { shared, overrides: {}, preset: suggested?.id ?? matchPreset(shared, clip.screen, [])?.id };
+}
+
+export function sameSettings(a: Settings, b: Settings) {
+  return a.enabled === b.enabled && a.color.toLowerCase() === b.color.toLowerCase() &&
+    [...fields, ...alphaFields].every(f => Math.abs(a[f.key] - b[f.key]) < 1e-9);
+}
+
+export function matchPreset(settings: Settings, screen: Clip["screen"], custom: readonly Preset[]) {
+  return [...presets, ...custom].find(p => sameSettings(settingsForPreset(p, screen), settings));
+}
+
+/** Which preset card to highlight, and whether its values were changed by hand since. */
+export function presetState(settings: Settings, screen: Clip["screen"], base: string | undefined, custom: readonly Preset[]) {
+  const exact = matchPreset(settings, screen, custom);
+  if (exact) return { id: exact.id, adjusted: false };
+  const known = [...presets, ...custom].find(p => p.id === base);
+  return { id: known?.id, adjusted: true, base: known && settingsForPreset(known, screen) };
+}
+
+/** A stored recipe nobody has tuned: one preset as is, no single-frame overrides. */
+export function untouched(recipe: Recipe | undefined, screen: Clip["screen"]) {
+  return !!recipe && !Object.keys(recipe.overrides).length && !!matchPreset(recipe.shared, screen, []);
 }
 
 export function settingsForPreset(preset: Preset, screen: Clip["screen"]): Settings {

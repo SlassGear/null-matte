@@ -5,7 +5,7 @@
       "title": "B 版骑士 · 右挥斩",
       "detail": "最终挥斩版本对应的洋红底原尺寸序列。保留完整 56 帧，不做像素化。",
       "screen": "#e603bb",
-      "suggested": "magenta",
+      "suggested": "magenta-protect",
       "width": 704,
       "height": 576,
       "loop": false,
