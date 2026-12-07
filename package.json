@@ -1,6 +1,6 @@
 {
   "name": "chroma-key-workbench-web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "序列帧抠图工坊 — browser-local chroma keying for images and animation",
   "type": "module",
@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "build": "pnpm typecheck && vite build",
+    "build:studio": "pnpm build && node scripts/build-studio.mjs",
     "codec:build": "bash scripts/build-webp.sh"
   },
   "dependencies": {

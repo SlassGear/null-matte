@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { decode, encode } from "fast-png";
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import type { SequenceManifest } from "../../src/engine/types";
 
 const slashUrl = "/#demo=gate-knight-b-slash-native&frame=1";
@@ -445,4 +445,62 @@ test("空白页的示例按钮直接载入示例，洋红示例使用保紫预�
   await expect(page.getByText(/已载入示例 · B 版骑士 · 右挥斩 · 预设「洋红 · 保紫」/)).toBeVisible();
   await expect(page.getByRole("radiogroup", { name: "背景预设" }).getByRole("radio", { name: /洋红 · 保紫/ }))
     .toHaveAttribute("aria-checked", "true");
+});
+
+interface HostWindow extends Window { hostSent?: unknown[]; hostDeliver?: (message: unknown) => void }
+async function fakeHost(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as HostWindow;
+    w.hostSent = [];
+    let listener: ((message: unknown) => void) | null = null;
+    w.h3studioHost = {
+      send: message => w.hostSent!.push(message),
+      onMessage: callback => { listener = callback; return () => { listener = null; }; },
+    };
+    w.hostDeliver = message => listener?.(message);
+  });
+}
+const sentTypes = (page: Page) => page.evaluate(() => (window as HostWindow).hostSent!.map(m => (m as { type: string }).type));
+function studioZip() {
+  return zipSync({
+    "frames/00000.png": magentaPng(10), "frames/00001.png": magentaPng(20),
+    "animation.json": strToU8(JSON.stringify({ version: 1, size: [4, 4], loop: false, frames: [
+      { path: "frames/00000.png", duration_ms: 83 }, { path: "frames/00001.png", duration_ms: 42 }] })),
+    "h3studio.json": strToU8(JSON.stringify({ schema: "h3studio.matting-source", source: "abc" })),
+  });
+}
+async function deliver(page: Page, message: Record<string, unknown>, zip: Uint8Array) {
+  await page.evaluate(([m, bytes]) => (window as HostWindow).hostDeliver!({ ...m, zip: new Uint8Array(bytes).buffer }),
+    [message, Array.from(zip)] as const);
+}
+
+test("宿主模式：Studio 送来一段原帧，抠好后回传同尺寸透明 PNG ZIP", async ({ page }) => {
+  await fakeHost(page);
+  await page.goto("/#host=h3studio");
+  await expect.poll(() => sentTypes(page)).toEqual(["hello"]);
+  const hello = await page.evaluate(() => (window as HostWindow).hostSent![0]);
+  expect(hello).toMatchObject({ protocol: "h3studio.matting/1", tool: { name: "chroma-key-workbench-web" } });
+  await expect(page.getByRole("button", { name: "回传 Studio" })).toHaveCount(0);
+  // Messages without the protocol, or with another job shape, are ignored.
+  await deliver(page, { type: "load", job_id: "x", label: "wrong" }, studioZip());
+  await deliver(page, { protocol: "h3studio.matting/1", type: "load", job_id: "job-1", label: "Raw H3 · Walk · S" }, studioZip());
+  await expect(page.getByText("来自 H3 Character Studio · Raw H3 · Walk · S")).toBeVisible();
+  await expect(page.getByText("0 ms / 125 ms", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "回传 Studio" }).click();
+  await expect(page.getByText("已回传 Studio。")).toBeVisible();
+  expect(await sentTypes(page)).toEqual(["hello", "result"]);
+  const result = await page.evaluate(() => {
+    const m = (window as HostWindow).hostSent![1] as { job_id: string; zip: ArrayBuffer; tool: { name: string }; recipe: { schema: string } };
+    return { job: m.job_id, tool: m.tool.name, recipe: m.recipe.schema, zip: Array.from(new Uint8Array(m.zip)) };
+  });
+  expect(result).toMatchObject({ job: "job-1", tool: "chroma-key-workbench-web", recipe: "muxian.recipe/1" });
+  const { meta, entries } = sequence(Buffer.from(result.zip));
+  expect(meta).toMatchObject({ size: [4, 4], loop: false });
+  expect(meta.frames.map(f => f.duration_ms)).toEqual([83, 42]);
+  const first = decode(entries[meta.frames[0].path]);
+  expect([first.width, first.height, first.data[3], first.data[5 * 4 + 3]]).toEqual([4, 4, 0, 255]);
+
+  await page.getByRole("button", { name: "放弃" }).click();
+  expect(await sentTypes(page)).toEqual(["hello", "result", "cancel"]);
+  await expect(page.getByRole("button", { name: "回传 Studio" })).toHaveCount(0);
 });

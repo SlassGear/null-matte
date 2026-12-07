@@ -1,4 +1,4 @@
-import { Download, Ellipsis, FileJson, FileUp, Moon, SlidersHorizontal, Sun, Upload } from "lucide-react";
+import { Download, Ellipsis, FileJson, FileUp, Moon, Send, SlidersHorizontal, Sun, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Library } from "@/components/library";
 import { ExportDialog, ImportDialog, WorkProgress, type Activity } from "@/components/media-dialogs";
@@ -16,6 +16,7 @@ import type { ExportKind, FramePreview, PreviewRequest } from "@/engine/worker-p
 import { BufferedPlayback, type PlaybackBuffer } from "@/lib/buffered-playback";
 import { getDemos, loadDemo, type Demo } from "@/lib/demos";
 import { hasFiles, picksFromDrop } from "@/lib/drop-files";
+import { connectHost, TOOL, type LoadMessage } from "@/lib/host";
 import { Processor } from "@/lib/worker-client";
 
 const storagePrefix = "sequence-frame-keyer/v1/";
@@ -116,6 +117,10 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [advancedGroup, setAdvancedGroup] = useState<AdvancedGroup>(() => readStored<AdvancedGroup>("advanced", ""));
   const [incoming, setIncoming] = useState<{ id: number; picks: Picked[] } | null>(null);
+  // Opened by a desktop host (H3 Character Studio) with one clip to key and send back.
+  const [host] = useState(connectHost);
+  const [hostJob, setHostJob] = useState<{ id: string; label: string; clip: string } | null>(null);
+  const hostLoad = useRef<(message: LoadMessage) => void>(() => {});
   const [dragging, setDragging] = useState(false);
   const recipeInput = useRef<HTMLInputElement>(null);
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop);
@@ -419,7 +424,10 @@ export default function App() {
   }
 
   async function doImport(plan: ImportPlan, fps: number) {
-    if (task.current) return false;
+    return !!await importPlan(plan, fps);
+  }
+  async function importPlan(plan: ImportPlan, fps: number): Promise<Clip | null> {
+    if (task.current) return null;
     const processor = plan.media.length ? new Processor() : null;
     const active = { stop: () => processor?.close() };
     task.current = active;
@@ -430,7 +438,7 @@ export default function App() {
       const next = processor ? await processor.request<"import">({ kind: "import", files: plan.media, fps, options: plan.options },
         (done, total) => { if (task.current === active) setActivity({ kind: "import", label: "解码素材", done, total }); }) : clip;
       if (!next) throw new Error("配方需要配合素材使用：请先载入素材，再导入配方。");
-      if (task.current !== active) return false;
+      if (task.current !== active) return null;
       const imported = plan.recipe ? importRecipe(next, plan.recipe.data) : null;
       selectClip(next, imported?.frame, imported?.recipe);
       if (processor) history.replaceState(null, "", location.pathname + location.search);
@@ -450,10 +458,10 @@ export default function App() {
       if (next.hadZeroDuration) parts.push("WebP 中的零时长帧按 1 ms 处理");
       setNotice(parts.join(" · ") + "。");
       setImportOpen(false);
-      return true;
+      return next;
     } catch (reason) {
       if (task.current === active) setError(errorText(reason));
-      return false;
+      return null;
     } finally {
       processor?.close();
       if (task.current === active) { task.current = null; setActivity(null); }
@@ -466,7 +474,7 @@ export default function App() {
     else await doImport(plan, 24);
   }
 
-  async function doExport(format: ExportKind, scale?: Scale) {
+  async function render(format: ExportKind, scale: Scale | undefined, done: (blob: Blob, clip: Clip, recipe: Recipe) => void | Promise<void>) {
     if (!clip || !recipe || task.current) return;
     const processor = new Processor();
     const active = { stop: () => processor.close() };
@@ -478,17 +486,58 @@ export default function App() {
       const blob = await processor.request<"export">({ kind: "export", format, clip, recipe, frame: index, loop, scale },
         (done, total) => { if (task.current === active) setActivity({ kind: "export", label: "处理透明素材", done, total }); });
       if (task.current !== active) return;
-      const suffix = format === "png" ? `-f${String(index + 1).padStart(3, "0")}` : "";
-      const name = filename(clip) + suffix + (scale ? `-${scale.width}x${scale.height}` : "") + "." + format;
-      download(blob, name);
-      setNotice(`已导出 ${name}。`);
-      setExportOpen(false);
+      await done(blob, clip, recipe);
     } catch (reason) {
       if (task.current === active) setError(errorText(reason));
     } finally {
       processor.close();
       if (task.current === active) { task.current = null; setActivity(null); }
     }
+  }
+  async function doExport(format: ExportKind, scale?: Scale) {
+    await render(format, scale, (blob, clip) => {
+      const suffix = format === "png" ? `-f${String(index + 1).padStart(3, "0")}` : "";
+      const name = filename(clip) + suffix + (scale ? `-${scale.width}x${scale.height}` : "") + "." + format;
+      download(blob, name);
+      setNotice(`已导出 ${name}。`);
+      setExportOpen(false);
+    });
+  }
+
+  hostLoad.current = message => {
+    void (async () => {
+      if (task.current) { setNotice("正在处理，完成后请在 Studio 中重新打开抠图工坊。"); return; }
+      const file = new File([message.zip], (message.label || "studio-clip") + ".zip", { type: "application/zip" });
+      const plan = await planImport(pickedFrom([file]), !!clip);
+      if (plan.blocking) { setError(plan.blocking); return; }
+      const next = await importPlan(plan, 24);
+      if (next) {
+        setHostJob({ id: message.job_id, label: message.label, clip: next.id });
+        setNotice(`已从 Studio 载入「${message.label || next.name}」。抠好后点「回传 Studio」。`);
+      }
+    })();
+  };
+  useEffect(() => {
+    if (!host) return;
+    const stop = host.listen(message => hostLoad.current(message));
+    host.send({ type: "hello", tool: TOOL });
+    return stop;
+  }, [host]);
+  const hostClip = !!hostJob && clip?.id === hostJob.clip;
+  async function sendToHost() {
+    if (!host || !hostJob || !hostClip) return;
+    const job = hostJob.id;
+    // Always the original size: Studio adds the result as a new version of the same raw clip.
+    await render("zip", undefined, async (blob, clip, recipe) => {
+      host.send({ type: "result", job_id: job, zip: await blob.arrayBuffer(), recipe: exportRecipe(clip, recipe, index), tool: TOOL });
+      setNotice("已回传 Studio。");
+    });
+  }
+  function cancelHost() {
+    if (!host || !hostJob) return;
+    host.send({ type: "cancel", job_id: hostJob.id });
+    setHostJob(null);
+    setNotice("已放弃，Studio 中的原片没有改变。");
   }
 
   function saveRecipe() {
@@ -567,13 +616,18 @@ export default function App() {
       <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div>
           <h1 className="text-lg leading-tight font-semibold">序列帧抠图工坊</h1>
-          <p className="mt-1 text-xs text-muted-foreground">逐帧调参、对照预览，批量导出透明素材。</p>
+          <p className="mt-1 text-xs text-muted-foreground">{hostJob ? `来自 H3 Character Studio · ${hostJob.label}` : "逐帧调参、对照预览，批量导出透明素材。"}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="outline" onClick={() => showImport(true)} disabled={!!activity}>
             <Upload />导入
           </Button>
-          <Button size="sm" onClick={() => showExport(true)} disabled={!clip || !!activity}><Download />导出</Button>
+          {hostJob && <>
+            <Button size="sm" onClick={() => void sendToHost()} disabled={!hostClip || !!activity}
+              title={hostClip ? undefined : "请选回 Studio 载入的素材"}><Send />回传 Studio</Button>
+            <Button size="sm" variant="ghost" onClick={cancelHost} disabled={!!activity}><X />放弃</Button>
+          </>}
+          <Button size="sm" variant={hostJob ? "outline" : "default"} onClick={() => showExport(true)} disabled={!clip || !!activity}><Download />导出</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="icon-sm" variant="ghost" aria-label="更多"><Ellipsis /></Button>

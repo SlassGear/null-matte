@@ -32,6 +32,12 @@ pnpm dev
 - WebP 保留透明度和毫秒时序。编码器可以合并相邻的完全相同帧，合并前后有效时长相同。需要逐帧文件时选 PNG ZIP。
 - 每次可处理至多 600 帧，画布单边不超过 8192 px 且总像素不超过 16,777,216。批次及 ZIP 帧有 512 MiB 的安全预算。
 
+## 在 H3 Character Studio 中使用
+
+Studio 用 `#host=h3studio` 打开工坊，通过消息协议 `h3studio.matting/1` 交换一段原帧：工坊先发 `hello`，Studio 发 `load`（PNG 序列 ZIP），用户抠好后点「回传 Studio」，工坊回传 `result`（同尺寸透明 PNG 序列 ZIP、配方和工具版本）；点「放弃」回传 `cancel`。两个 ZIP 都是上面的 `frames/*.png` + `animation.json` 格式。Studio 的桌面窗口通过注入的 `window.h3studioHost` 通信，网页嵌入时改用 `postMessage`，结果只发回送来原帧的来源。
+
+`pnpm build:studio` 在 `output/studio/` 生成 `matting-web-<版本>.zip` 和 `studio-manifest.json`（版本、协议、大小、SHA-256）。ZIP 不含网站示例。两者随网站发布到 `/apps/matting/`，Studio 读清单后校验并缓存，工坊更新不需要重新打包 Studio。
+
 ## 开发
 
 ```sh
