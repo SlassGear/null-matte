@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { planImport, roundedDurations, type Picked } from "../../src/engine/import-plan";
 import { defaults } from "../../src/engine/key.js";
-import { presets, presetState, settingsForPreset } from "../../src/engine/recipes";
+import { presets, presetState, sameScreen, settingsForPreset } from "../../src/engine/recipes";
 
 const png = (path: string): Picked => ({ path, file: new File([new Uint8Array([137, 80, 78, 71])], path.split("/").pop()!) });
 const json = (path: string, value: unknown): Picked =>
@@ -114,5 +114,14 @@ describe("preset state", () => {
   });
   test("imports keep the generic values, which read as the wide magenta preset", () => {
     expect(presetState(defaults("#e800bf"), "#e800bf", undefined, []).id).toBe("magenta");
+  });
+  test("bright magenta #fe04f9 matches the magenta presets and keeps its own colour", () => {
+    expect(presetState(defaults("#fe04f9"), "#fe04f9", undefined, []).id).toBe("magenta");
+    expect(settingsForPreset(protect, "#fe04f9")).toMatchObject({ color: "#fe04f9", hue: 14 });
+  });
+  test("other backdrops do not borrow a preset's colour", () => {
+    expect(sameScreen([254, 4, 249], [4, 237, 13])).toBe(false); // magenta vs green
+    expect(sameScreen([120, 30, 110], [230, 3, 187])).toBe(false); // dark purple, not a screen
+    expect(sameScreen([200, 120, 190], [230, 3, 187])).toBe(false); // washed-out pink
   });
 });

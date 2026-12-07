@@ -64,10 +64,26 @@ export function untouched(recipe: Recipe | undefined, screen: Clip["screen"]) {
   return !!recipe && !Object.keys(recipe.overrides).length && !!matchPreset(recipe.shared, screen, []);
 }
 
+function hueSatVal([r, g, b]: [number, number, number]) {
+  const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  const h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, max ? d / max : 0, max / 255];
+}
+
+/**
+ * Whether a detected screen is the same backdrop as a preset's colour. Saturated screens of the
+ * same hue count too, so bright magenta #fe04f9 still uses the magenta presets.
+ */
+export function sameScreen(c: [number, number, number], p: [number, number, number]) {
+  if (c.reduce((sum, n, i) => sum + (n - p[i]) ** 2, 0) <= 4096) return true;
+  const [ch, cs, cv] = hueSatVal(c), [ph, ps, pv] = hueSatVal(p);
+  const gap = Math.min(Math.abs(ch - ph), 360 - Math.abs(ch - ph));
+  return gap <= 20 && cs >= 0.6 && ps >= 0.6 && cv >= 0.6 && pv >= 0.6;
+}
+
 export function settingsForPreset(preset: Preset, screen: Clip["screen"]): Settings {
   const c = parseHex(screen), p = parseHex(preset.settings.color);
-  const near = !preset.id.startsWith("custom-") && preset.settings.enabled && c && p &&
-    c.reduce((sum, n, i) => sum + (n - p[i]) ** 2, 0) <= 4096;
+  const near = !preset.id.startsWith("custom-") && preset.settings.enabled && c && p && sameScreen(c, p);
   return near ? { ...preset.settings, color: asHex(c) } : preset.settings;
 }
 
