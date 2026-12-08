@@ -14,7 +14,7 @@ export const presets: readonly Preset[] = [
     id: "magenta-protect",
     title: "洋红 · 保紫",
     detail: "推荐用于洋红底。缩窄色域，紫色披风、描边不会被误抠。",
-    settings: { ...defaults("#e603bb"), hue: 14, sat: 76, value: 50, soft: 12 },
+    settings: { ...defaults("#e603bb"), hue: 14, sat: 82, value: 66, soft: 12, spill: 40 },
   },
   { id: "magenta", title: "洋红 · 宽", detail: "色域更宽，抠得更干净，但紫色、粉色部分可能被一起抠掉。", settings: defaults("#e603bb") },
   { id: "yellow", title: "黄幕", detail: "高亮黄底。", settings: defaults("#f4ef00") },

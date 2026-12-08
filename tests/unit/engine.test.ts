@@ -29,7 +29,11 @@ describe("native color key", () => {
     expect(suggestedScreen(raster(2, 1, [230, 3, 187, 255, 230, 3, 187, 255]))).toBe("#e603bb");
     expect(suggestedScreen(raster(1, 1, [90, 91, 90, 255]))).toBeNull();
     expect(suggestedScreen(raster(1, 1, [230, 3, 187, 0]))).toBeNull();
-    expect(presets.find(p => p.id === "magenta-protect")?.settings).toMatchObject({ hue: 14, sat: 76, value: 50, soft: 12 });
+    const protect = presets.find(p => p.id === "magenta-protect")!;
+    expect(protect.settings).toMatchObject({ hue: 14, sat: 82, value: 66, soft: 12, spill: 40 });
+    // Deep saturated purple cape shading (#911d96, S=80.7% V=58.8% hgap=13.9°) must stay opaque while #e603bb keys out.
+    const keyed = keyFrame(raster(2, 1, [230, 3, 187, 255, 145, 29, 150, 255]), protect.settings);
+    expect([keyed.data[3], keyed.data[7]]).toEqual([0, 255]);
   });
 });
 
