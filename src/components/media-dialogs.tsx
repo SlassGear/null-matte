@@ -57,7 +57,7 @@ function describe(plan: ImportPlan) {
       : "按文件名排序";
     lines.push(`${plan.media.length} 张图片 · ${how}`);
   } else if (plan.kind === "still") lines.push(`1 张图片 · ${first.name}`);
-  else if (plan.kind === "webp") lines.push(`WebP · ${first.name}（动画保留原时长）`);
+  else if (plan.kind === "animated") lines.push(`${/\.gif$/i.test(first.name) ? "GIF" : "WebP"} · ${first.name}（动画保留原时长）`);
   else if (plan.kind === "zip") lines.push(`序列 ZIP · ${first.name}`);
   if (plan.options.name && plan.kind === "images") lines.push(`素材名：${plan.options.name}`);
   if (plan.recipe) lines.push(`配方：${plan.recipe.name}`);
@@ -98,7 +98,7 @@ export function ImportDialog(props: ImportProps) {
     <DialogContent>
       <DialogHeader>
         <DialogTitle>导入素材</DialogTitle>
-        <DialogDescription>图片、PNG 序列文件夹、序列 ZIP、动画 WebP，可附带配方 JSON。只在本机浏览器处理，不会上传。</DialogDescription>
+        <DialogDescription>图片（PNG、JPEG、WebP、GIF）、PNG 序列文件夹、序列 ZIP、动画 WebP / GIF，可附带配方 JSON。只在本机浏览器处理，不会上传。</DialogDescription>
       </DialogHeader>
       <div className={cn("rounded-md border border-dashed p-5 text-center", hover && "bg-accent")}
         onDragOver={e => { e.preventDefault(); if (!importing && hasFiles(e)) setHover(true); }}
@@ -108,7 +108,7 @@ export function ImportDialog(props: ImportProps) {
           if (!importing) void picksFromDrop(e.dataTransfer).then(choose);
         }}>
         <input ref={fileInput} type="file" multiple aria-label="选择要导入的文件" className="sr-only" tabIndex={-1}
-          accept=".png,.jpg,.jpeg,.webp,.zip,.json,image/png,image/jpeg,image/webp,application/zip,application/json"
+          accept=".png,.jpg,.jpeg,.webp,.gif,.zip,.json,image/png,image/jpeg,image/webp,image/gif,application/zip,application/json"
           onChange={e => { choose(pickedFrom(e.target.files ?? [])); e.currentTarget.value = ""; }} />
         <input ref={dirInput} type="file" aria-label="选择要导入的文件夹" className="sr-only" tabIndex={-1} {...folderInput}
           onChange={e => { choose(pickedFrom(e.target.files ?? [])); e.currentTarget.value = ""; }} />

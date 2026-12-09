@@ -37,6 +37,8 @@ export interface Clip {
   screen: string | null;
   suggested?: string;
   hadZeroDuration?: boolean;
+  /** GIF frames whose 0–10 ms delay was played as 100 ms, like browsers do. */
+  shortDelays?: number;
 }
 
 export interface Recipe {

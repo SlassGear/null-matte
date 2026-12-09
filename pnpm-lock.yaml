@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  omggif@1.0.10: 83101046999d8ebe0fbf7e15861352b736d8d871e6f58446b780cc8589eccf82
+
 importers:
 
   .:
@@ -26,6 +29,9 @@ importers:
       lucide-react:
         specifier: ^0.576.0
         version: 0.576.0(react@19.3.1)
+      omggif:
+        specifier: ^1.0.10
+        version: 1.0.10(patch_hash=83101046999d8ebe0fbf7e15861352b736d8d871e6f58446b780cc8589eccf82)
       radix-ui:
         specifier: ^1.8.2
         version: 1.8.2(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -54,6 +60,9 @@ importers:
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
+      '@types/omggif':
+        specifier: ^1.0.5
+        version: 1.0.5
       '@types/react':
         specifier: ^19.2.7
         version: 19.3.3
@@ -1188,6 +1197,9 @@ packages:
   '@types/node@24.19.4':
     resolution: {integrity: sha512-s04odlR3ksJrLu7QLi+pddkWLD0RmSbcP9KuWn2/ozQKAp/YgwBC/6x9kJj8yAzZnGPfxePm7zm7nysVPCRagw==}
 
+  '@types/omggif@1.0.5':
+    resolution: {integrity: sha512-gDQJflz1rOgEcUXkMAl80bDGN46f5mp8GbcM5dyvq+zsFV6YRBRtmNxlJJ5mjY77T7BRkRFzdIBVmK90QYhCxA==}
+
   '@types/react-dom@19.3.0':
     resolution: {integrity: sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==}
     peerDependencies:
@@ -1716,6 +1728,9 @@ packages:
   obug@2.2.1:
     resolution: {integrity: sha512-XrsrhT5sybtKI6wakr2SPOlGZWWYbUXZ7a0jT8/QOeAPau+1X/bSegNe5YR75oJmEZQbKningirmGOEJCIk61Q==}
     engines: {node: '>=12.20.0'}
+
+  omggif@1.0.10:
+    resolution: {integrity: sha512-LMJTtvgc/nugXj0Vcrrs68Mn2D1r0zf630VNtqtpI1FEO7e+O9FP4gqs9AcnBaSEeoHIPm28u6qgPR0oyEpGSw==}
 
   optionator@0.9.4:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
@@ -3177,6 +3192,8 @@ snapshots:
     dependencies:
       undici-types: 7.24.6
 
+  '@types/omggif@1.0.5': {}
+
   '@types/react-dom@19.3.0(@types/react@19.3.3)':
     dependencies:
       '@types/react': 19.3.3
@@ -3680,6 +3697,8 @@ snapshots:
   node-releases@2.0.67: {}
 
   obug@2.2.1: {}
+
+  omggif@1.0.10(patch_hash=83101046999d8ebe0fbf7e15861352b736d8d871e6f58446b780cc8589eccf82): {}
 
   optionator@0.9.4:
     dependencies:

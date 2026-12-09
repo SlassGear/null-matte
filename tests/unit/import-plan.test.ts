@@ -98,6 +98,17 @@ describe("import plan", () => {
     expect(alone).toMatchObject({ kind: "zip", needsFps: true });
   });
 
+  test("a single GIF or WebP is an animation with its own timing; several GIFs are frames; APNG is skipped", async () => {
+    for (const name of ["walk.gif", "walk.webp"]) {
+      expect(await planImport([png(name)], false)).toMatchObject({ kind: "animated", needsFps: false });
+    }
+    const frames = await planImport([png("b.gif"), png("a.gif")], false);
+    expect(frames).toMatchObject({ kind: "images", needsFps: true });
+    expect(names(frames.media)).toEqual(["a.gif", "b.gif"]);
+    const apng = await planImport([png("a.png"), png("clip.apng")], false);
+    expect(apng.ignored).toEqual([{ name: "clip.apng", reason: "APNG 请先转成动画 WebP、GIF 或 PNG 序列" }]);
+  });
+
   test("durations round on the running clock", () => {
     expect(roundedDurations(Array(24).fill(1 / 24)).reduce((a, b) => a + b, 0)).toBe(1000);
   });

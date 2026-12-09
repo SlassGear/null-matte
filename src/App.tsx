@@ -456,6 +456,7 @@ export default function App() {
       }
       if (plan.ignored.length) parts.push(`忽略 ${plan.ignored.length} 个文件`);
       if (next.hadZeroDuration) parts.push("WebP 中的零时长帧按 1 ms 处理");
+      if (next.shortDelays) parts.push(`GIF 中 ${next.shortDelays} 帧时长过短，按 100 ms 播放（与浏览器一致）`);
       setNotice(parts.join(" · ") + "。");
       setImportOpen(false);
       return next;

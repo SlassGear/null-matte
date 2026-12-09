@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { decode, encode } from "fast-png";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { GifWriter } from "omggif";
 import type { SequenceManifest } from "../../src/engine/types";
 
 const slashUrl = "/#demo=gate-knight-b-slash-native&frame=1";
@@ -400,6 +401,40 @@ test("H3 输出文件夹：source.json 当作帧清单，其它文件被忽略�
   // Imports keep the current behavior: the magenta screen gets the generic magenta values.
   await expect(page.getByRole("radiogroup", { name: "背景预设" }).getByRole("radio", { name: /洋红 · 宽/ }))
     .toHaveAttribute("aria-checked", "true");
+});
+
+// 16×12 magenta GIF, a 4×4 brown square stepping right; delays 80, 80 and 0 ms (plays as 100 ms), loops forever.
+function walkGif() {
+  const buf = new Uint8Array(4096);
+  const writer = new GifWriter(buf, 16, 12, { palette: [0xff00ff, 0x5a3c28, 0xffffff, 0x000000], loop: 0 });
+  [2, 6, 10].forEach((left, i) => writer.addFrame(0, 0, 16, 12,
+    Array.from({ length: 192 }, (_, p) => p % 16 >= left && p % 16 < left + 4 && p >= 64 && p < 128 ? 1 : 0),
+    { delay: [8, 8, 0][i] }));
+  return Buffer.from(buf.subarray(0, writer.end()));
+}
+
+test("动画 GIF 按原时长和循环导入，抠图后导出逐帧 PNG", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "导入", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "导入素材" });
+  await modal.getByLabel("选择要导入的文件", { exact: true })
+    .setInputFiles({ name: "walk.gif", mimeType: "image/gif", buffer: walkGif() });
+  await expect(modal.getByLabel("导入内容")).toContainText("GIF · walk.gif（动画保留原时长）");
+  await expect(modal.getByLabel(/帧率/)).toHaveCount(0);
+  await modal.getByRole("button", { name: "导入", exact: true }).click();
+  await expect(modal).toBeHidden();
+  await expect(page.getByText("已导入 3 帧 · 约 12 fps · GIF 中 1 帧时长过短，按 100 ms 播放（与浏览器一致）。")).toBeVisible();
+  await expect(page.getByRole("switch", { name: "循环" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("0 ms / 260 ms", { exact: true })).toBeVisible();
+  await expect(page.getByText("16 × 12 px", { exact: true })).toBeVisible();
+
+  const zip = await saveMedia(page, /透明 PNG 序列 ZIP/);
+  const { meta, entries } = sequence(await readFile(zip.path));
+  expect(meta.size).toEqual([16, 12]);
+  expect(meta.frames.map(f => f.duration_ms)).toEqual([80, 80, 100]);
+  const last = decode(entries[meta.frames[2].path]);
+  const alpha = (x: number, y: number) => last.data[(y * 16 + x) * 4 + 3];
+  expect([alpha(0, 0), alpha(11, 5)]).toEqual([0, 255]);
 });
 
 test("阻断提示写明原因，重新选择后旧提示消失", async ({ page }) => {

@@ -16,7 +16,7 @@ export interface ImportOptions {
 export interface ImportPlan {
   /** Image, ZIP or animated WebP files in the order they become frames. */
   media: File[];
-  kind: "none" | "still" | "images" | "zip" | "webp";
+  kind: "none" | "still" | "images" | "zip" | "animated";
   options: ImportOptions;
   /** The sidecar that supplied order and timing, e.g. "source.json". */
   manifest?: { name: string; fps?: number; loop?: boolean };
@@ -31,7 +31,7 @@ export interface ImportPlan {
 
 // Same order as sequence.ts; kept local so the page bundle does not pull in the ZIP codec.
 const naturalOrder = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
-const imageExt = /\.(png|jpe?g|webp)$/i;
+const imageExt = /\.(png|jpe?g|webp|gif)$/i;
 const jsonLimit = 20 * 1024 * 1024;
 const systemFiles = new Set(["thumbs.db", "desktop.ini"]);
 
@@ -45,7 +45,7 @@ function ignoreReason(picked: Picked): string | null {
   const name = base(picked.path).toLowerCase();
   if (name.startsWith(".") || systemFiles.has(name)) return "系统文件";
   if (picked.file.size === 0) return "空文件或文件夹";
-  if (/\.(gif|apng)$/i.test(name)) return "动图请先转成动画 WebP 或 PNG 序列";
+  if (/\.apng$/i.test(name)) return "APNG 请先转成动画 WebP、GIF 或 PNG 序列";
   if (/\.(mp4|mov|webm|mkv|avi)$/i.test(name)) return "视频请先导出为 PNG 序列";
   return null;
 }
@@ -171,7 +171,7 @@ export async function planImport(picks: Picked[], hasClip: boolean): Promise<Imp
     plan.needsFps = true;
     for (const m of manifests) plan.ignored.push({ name: m.name, reason: "ZIP 内的 animation.json 会自动使用" });
   } else if (images.length === 1) {
-    plan.kind = /\.webp$/i.test(images[0].path) ? "webp" : "still";
+    plan.kind = /\.(webp|gif)$/i.test(images[0].path) ? "animated" : "still";
     plan.media = [images[0].file];
     for (const m of manifests) plan.ignored.push({ name: m.name, reason: "单张图片不需要帧清单" });
   } else if (images.length > 1) {

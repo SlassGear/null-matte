@@ -25,7 +25,7 @@ export function pngBytes(raster: Raster) {
   });
 }
 
-type Format = "png" | "jpeg" | "webp";
+type Format = "png" | "jpeg" | "webp" | "gif";
 function sniff(bytes: Uint8Array): Format {
   if (bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) {
     if (bytes.length < 24) throw new Error("PNG 头不完整。");
@@ -33,7 +33,7 @@ function sniff(bytes: Uint8Array): Format {
     assertSize(view.getUint32(16), view.getUint32(20));
     for (let p = 8; p + 12 <= bytes.length;) {
       const kind = String.fromCharCode(...bytes.subarray(p + 4, p + 8));
-      if (kind === "acTL") throw new Error("动画 PNG 请先转成动画 WebP 或 PNG 序列。");
+      if (kind === "acTL") throw new Error("动画 PNG 请先转成动画 WebP、GIF 或 PNG 序列。");
       if (kind === "IDAT") break;
       p += 12 + view.getUint32(p);
     }
@@ -42,7 +42,8 @@ function sniff(bytes: Uint8Array): Format {
   if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return "jpeg";
   if (String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF" &&
       String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP") return "webp";
-  throw new Error("文件不是支持的 PNG、JPEG 或 WebP 图像。");
+  if (/^GIF8[79]a$/.test(String.fromCharCode(...bytes.subarray(0, 6)))) return "gif";
+  throw new Error("文件不是支持的 PNG、JPEG、WebP 或 GIF 图像。");
 }
 
 async function fromCanvas(blob: Blob): Promise<Raster> {
@@ -76,17 +77,32 @@ async function readStill(bytes: Uint8Array<ArrayBuffer>, blob: Blob, type = snif
       return { width, height, data: rgba };
     }
   }
-  if (type === "webp") {
-    const { openWebp } = await import("../codec/webp");
-    const decoder = await openWebp(bytes);
+  const decoder = await openAnimation(type, bytes);
+  if (decoder) {
     try {
-      if (decoder.count !== 1) throw new Error("动画 WebP 请作为单个文件导入。");
+      if (decoder.count !== 1) throw new Error(`动画 ${type === "gif" ? "GIF" : "WebP"} 请作为单个文件导入。`);
       return decoder.next();
     } finally {
       decoder.close();
     }
   }
   return fromCanvas(blob);
+}
+
+interface Animation {
+  width: number;
+  height: number;
+  count: number;
+  loop: boolean;
+  next(): Raster & { durationMs: number; zeroDuration?: boolean; shortDelay?: boolean };
+  close(): void;
+}
+
+/** WebP and GIF share one import path; other formats have no frames to walk. */
+async function openAnimation(type: Format, bytes: Uint8Array): Promise<Animation | null> {
+  if (type === "webp") return (await import("../codec/webp")).openWebp(bytes);
+  if (type === "gif") return { ...(await import("../codec/gif")).openGif(bytes), close() {} };
+  return null;
 }
 
 export async function rasterFromBlob(blob: Blob): Promise<Raster> {
@@ -131,15 +147,15 @@ export async function importMedia(files: File[], fps: number, progress: Progress
   const label = options.name ?? (files.length === 1 ? first.name : `导入序列 · ${files.length} 帧`);
   if (files.length === 1 && !/\.zip$/i.test(first.name)) {
     const bytes = new Uint8Array(await first.arrayBuffer());
-    if (sniff(bytes) === "webp") {
-      const { openWebp } = await import("../codec/webp");
-      const decoder = await openWebp(bytes);
+    const decoder = await openAnimation(sniff(bytes), bytes);
+    if (decoder) {
       const frames: Frame[] = [];
-      let screen: string | null = null, used = 0, hadZeroDuration = false;
+      let screen: string | null = null, used = 0, hadZeroDuration = false, shortDelays = 0;
       try {
         for (let i = 0; i < decoder.count; i++) {
           const raster = decoder.next();
-          hadZeroDuration ||= raster.zeroDuration;
+          hadZeroDuration ||= !!raster.zeroDuration;
+          if (raster.shortDelay) shortDelays++;
           const data = decoder.count === 1 ? bytes : new Uint8Array(pngBytes(raster));
           used += data.length;
           if (used > sourceBudget) throw new Error("动画展开后的素材超过 512 MiB，请先分段。");
@@ -150,7 +166,8 @@ export async function importMedia(files: File[], fps: number, progress: Progress
           progress(i + 1, decoder.count);
         }
         return { id: clipId(frames), name: label, width: decoder.width, height: decoder.height,
-          frames, screen, loop: decoder.loop, hadZeroDuration };
+          frames, screen, loop: decoder.count === 1 ? loop : decoder.loop, hadZeroDuration,
+          ...(shortDelays ? { shortDelays } : {}) };
       } finally {
         decoder.close();
       }

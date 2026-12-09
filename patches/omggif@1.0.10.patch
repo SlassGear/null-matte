@@ -1,0 +1,33 @@
+diff --git a/omggif.js b/omggif.js
+index 4b814fb37953987d670644d53d1663433a95d71e..f9b9f6e7e8fcbc2df7e4d8d092ccf5496cbdc0c7 100644
+--- a/omggif.js
++++ b/omggif.js
+@@ -454,9 +454,14 @@ function GifReader(buf) {
+             }
+             break;
+ 
+-          default:
+-            throw new Error(
+-                "Unknown graphic control label: 0x" + buf[p-1].toString(16));
++          default:  // Plain Text and unknown extensions: skip their sub-blocks.
++            while (true) {
++              var block_size = buf[p++];
++              if (!(block_size >= 0)) throw Error("Invalid block size");
++              if (block_size === 0) break;
++              p += block_size;
++            }
++            break;
+         }
+         break;
+ 
+@@ -501,6 +506,10 @@ function GifReader(buf) {
+                      interlaced: !!interlace_flag,
+                      delay: delay,
+                      disposal: disposal});
++        // A Graphic Control Extension applies only to the next image (GIF89a §23).
++        delay = 0;
++        transparent_index = null;
++        disposal = 0;
+         break;
+ 
+       case 0x3b:  // Trailer Marker (end of file).
