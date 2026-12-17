@@ -25,25 +25,29 @@ export function screenChannels(key) {
  */
 function centredMean(plane, w, h, r) {
   const out = new Float32Array(plane.length), tmp = new Float32Array(plane.length);
-  const pass = (src, dst, n, count, stride, step) => {
-    const sums = new Float64Array(n + 1);
-    for (let line = 0; line < count; line++) {
-      const base = line * stride;
-      for (let k = 0; k < n; k++) sums[k + 1] = sums[k] + src[base + k * step];
-      for (let k = 0; k < n; k++) {
-        const reach = Math.min(r, k, n - 1 - k);
-        dst[base + k * step] = (sums[k + reach + 1] - sums[k - reach]) / (2 * reach + 1);
-      }
+  const row = new Float64Array(w + 1);
+  for (let y = 0; y < h; y++) {
+    const base = y * w;
+    for (let x = 0; x < w; x++) row[x + 1] = row[x] + plane[base + x];
+    for (let x = 0; x < w; x++) {
+      const reach = Math.min(r, x, w - 1 - x);
+      tmp[base + x] = (row[x + reach + 1] - row[x - reach]) / (2 * reach + 1);
     }
-  };
-  pass(plane, tmp, w, h, w, 1);
-  pass(tmp, out, h, w, 1, w);
+  }
+  // Column prefix sums built row by row, so memory is read in order.
+  const cols = new Float64Array((h + 1) * w);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cols[(y + 1) * w + x] = cols[y * w + x] + tmp[y * w + x];
+  for (let y = 0; y < h; y++) {
+    const reach = Math.min(r, y, h - 1 - y), top = (y + reach + 1) * w, bottom = (y - reach) * w, n = 2 * reach + 1;
+    for (let x = 0; x < w; x++) out[y * w + x] = (cols[top + x] - cols[bottom + x]) / n;
+  }
   return out;
 }
 
 /**
  * Screen colour per pixel: a normalised blur of confidently-screen pixels (three box passes
  * approximate a Gaussian of this radius), falling back to the key where no screen is near.
+ * The estimate is smooth, so it is computed on a grid `step` times coarser and interpolated.
  */
 function screenMap(c, sure, key, w, h, radius) {
   const size = w * h, bg = new Float32Array(size * 3);
@@ -53,16 +57,39 @@ function screenMap(c, sure, key, w, h, radius) {
     for (let i = 0; i < size; i++) bg.set(key, i * 3);
     return bg;
   }
-  const blur = plane => centredMean(centredMean(centredMean(plane, w, h, radius), w, h, radius), w, h, radius);
-  const den = blur(sure);
-  const num = [0, 1, 2].map(ch => {
-    const plane = new Float32Array(size);
-    for (let i = 0; i < size; i++) plane[i] = c[i * 3 + ch] * sure[i];
-    return blur(plane);
-  });
-  for (let i = 0; i < size; i++) {
-    const trust = clip(den[i] / TRUST), d = Math.max(den[i], 1e-6);
-    for (let ch = 0; ch < 3; ch++) bg[i * 3 + ch] = trust * (num[ch][i] / d) + (1 - trust) * key[ch];
+  const step = Math.max(1, Math.floor(radius / 6));
+  const lw = Math.ceil(w / step), lh = Math.ceil(h / step), cells = lw * lh, r = Math.max(1, Math.round(radius / step));
+  const den = new Float32Array(cells), num = [0, 1, 2].map(() => new Float32Array(cells)), count = new Float32Array(cells);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, cell = Math.floor(y / step) * lw + Math.floor(x / step);
+    count[cell]++;
+    if (!sure[i]) continue;
+    den[cell]++;
+    for (let ch = 0; ch < 3; ch++) num[ch][cell] += c[i * 3 + ch];
+  }
+  for (let cell = 0; cell < cells; cell++) {
+    den[cell] /= count[cell];
+    for (let ch = 0; ch < 3; ch++) num[ch][cell] /= count[cell];
+  }
+  const blur = plane => centredMean(centredMean(centredMean(plane, lw, lh, r), lw, lh, r), lw, lh, r);
+  const mean = blur(den), sums = num.map(blur);
+  const coarse = new Float32Array(cells * 3);
+  for (let cell = 0; cell < cells; cell++) {
+    const trust = clip(mean[cell] / TRUST), d = Math.max(mean[cell], 1e-6);
+    for (let ch = 0; ch < 3; ch++) coarse[cell * 3 + ch] = trust * (sums[ch][cell] / d) + (1 - trust) * key[ch];
+  }
+  if (step === 1) return coarse;
+  // Bilinear between cell centres, clamped at the frame edge.
+  for (let y = 0; y < h; y++) {
+    const cy = clip((y + .5) / step - .5, 0, lh - 1), y0 = Math.floor(cy), y1 = Math.min(lh - 1, y0 + 1), fy = cy - y0;
+    for (let x = 0; x < w; x++) {
+      const cx = clip((x + .5) / step - .5, 0, lw - 1), x0 = Math.floor(cx), x1 = Math.min(lw - 1, x0 + 1), fx = cx - x0;
+      const a = (y0 * lw + x0) * 3, b = (y0 * lw + x1) * 3, d = (y1 * lw + x0) * 3, e = (y1 * lw + x1) * 3;
+      for (let ch = 0; ch < 3; ch++) {
+        bg[(y * w + x) * 3 + ch] = (coarse[a + ch] * (1 - fx) + coarse[b + ch] * fx) * (1 - fy) +
+          (coarse[d + ch] * (1 - fx) + coarse[e + ch] * fx) * fy;
+      }
+    }
   }
   return bg;
 }
@@ -165,19 +192,21 @@ export function unmixPlanes(image, p, keyRgb) {
   const key = keyRgb.map(v => v / 255);
   const screen = screenChannels(key);
   const S = [0, 1, 2].filter(ch => screen[ch]), O = [0, 1, 2].filter(ch => !screen[ch]);
-  const low = (x, o, list) => { let v = Infinity; for (const ch of list) v = Math.min(v, x[o + ch]); return v; };
-  const high = (x, o, list) => { let v = -Infinity; for (const ch of list) v = Math.max(v, x[o + ch]); return v; };
+  // One or two screen channels and the rest; repeating the single one keeps min/max exact.
+  const [s0, s1 = s0] = S, [o0, o1 = o0] = O;
+  const low = (x, o) => Math.min(x[o + s0], x[o + s1]);
+  const high = (x, o) => Math.max(x[o + o0], x[o + o1]);
   // Screen channels above every other channel. Measured against the max, not the mean, so
   // yellow, gold and cyan (green never above both red and blue) stay opaque on a green screen.
-  const excess = (x, o) => low(x, o, S) - high(x, o, O);
+  const excess = (x, o) => low(x, o) - high(x, o);
 
   const c = new Float32Array(size * 3), sure = new Float32Array(size);
-  const sureFrom = SURE_PURITY * Math.max(excess(key, 0), 1e-3) / Math.max(low(key, 0, S), 1e-3);
+  const sureFrom = SURE_PURITY * Math.max(excess(key, 0), 1e-3) / Math.max(low(key, 0), 1e-3);
   for (let i = 0, j = 0; i < size; i++, j += 4) {
     for (let ch = 0; ch < 3; ch++) c[i * 3 + ch] = data[j + ch] / 255;
     // As pure as the screen itself at any brightness, so a darker band of an uneven screen
     // still counts.
-    const level = low(c, i * 3, S);
+    const level = low(c, i * 3);
     if (data[j + 3] === 255 && level > SURE_LEVEL && excess(c, i * 3) / level > sureFrom) sure[i] = 1;
   }
   const bg = screenMap(c, sure, key, w, h, Math.round(p.screenRadius));
@@ -225,14 +254,12 @@ export function unmixPlanes(image, p, keyRgb) {
     const o = i * 3, a = alpha[i];
     if (strength > 0 && a < 1) {
       const limitMix = 1 - clip((1 - a) * 2);
-      let mean = 0;
-      for (const ch of O) mean += fg[o + ch];
-      mean /= O.length;
-      const limit = limitMix * high(fg, o, O) + (1 - limitMix) * mean;
-      const spill = Math.max(0, low(fg, o, S) - limit) * strength;
+      const mean = (fg[o + o0] + fg[o + o1]) / 2;
+      const limit = limitMix * high(fg, o) + (1 - limitMix) * mean;
+      const spill = Math.max(0, low(fg, o) - limit) * strength;
       if (spill > 0) {
-        for (const ch of S) fg[o + ch] -= spill;
-        for (const ch of O) fg[o + ch] += spill * S.length / 3;
+        for (let k = 0; k < S.length; k++) fg[o + S[k]] -= spill;
+        for (let k = 0; k < O.length; k++) fg[o + O[k]] += spill * S.length / 3;
       }
     }
     const snapped = clip((a - lo) / span);
