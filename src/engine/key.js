@@ -2,7 +2,7 @@
 // "chroma" (an HSV window, hard-edged, good for pixel art and near-screen costumes) and
 // "unmix" (colour difference plus screen unmixing, keeps veils, smoke and hair see-through).
 import { clip, morphPlane, softenPlane } from './planes.js';
-import { unmixPlanes } from './unmix.js';
+import { spreadColour, unmixPlanes } from './unmix.js';
 
 export const fields = [
   { key:'hue', name:'色相容差', min:0,max:85,step:1, unit:'°', hint:'與幕布顏色色相可相差的角度，越寬越容易摳掉近色服裝。' },
@@ -109,16 +109,17 @@ export function keyFrame(image, p) {
 function unmixFrame(image,p,key) {
   const {width:w,height:h}=image;
   const size=w*h;
-  const {alpha,fg,local}=unmixPlanes(image,p,key);
+  const {alpha,fg}=unmixPlanes(image,p,key);
   const post=shapeAlpha(alpha,w,h,p);
+  // Growing or feathering reveals pixels that had no foreground; they take the colour around them.
+  const around=p.grow>0||p.feather>0?spreadColour(fg,alpha,w,h):fg;
   const out=new Uint8ClampedArray(size*4);
   let transparent=0, partial=0;
   for(let i=0,j=0;i<size;i++,j+=4) {
     const a=post[i];
     if(a<=1/510){transparent++;continue;}
     if(a<509/510)partial++;
-    // Pixels that only became visible by growing the edge take the nearby opaque colour.
-    const rgb=alpha[i]>0?fg:local;
+    const rgb=alpha[i]>0?fg:around;
     out[j]=rgb[i*3]*255;out[j+1]=rgb[i*3+1]*255;out[j+2]=rgb[i*3+2]*255;out[j+3]=a*255;
   }
   return {data:out,transparent,partial,pixels:size};

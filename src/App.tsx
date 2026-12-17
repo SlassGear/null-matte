@@ -599,8 +599,9 @@ export default function App() {
   const estimate = () => { if (preview && ready) sample(estimateBorder(preview.raw)); };
   const settingProps: SettingsPanelProps = {
     settings, base: presetInfo.adjusted ? presetInfo.base : undefined,
-    disabled: !clip && !draft, hasClip: !!clip, pinned,
-    pendingTitle: draft?.preset.title,
+    // 自动 picks its sliders from the screen colour, so they wait for a clip.
+    disabled: !clip && (!draft || draft.preset.id === "auto"), hasClip: !!clip, pinned,
+    pendingTitle: draft?.preset.title, pendingAuto: !clip && draft?.preset.id === "auto",
     auto: clip && presetInfo.id === "auto" ? resolveAuto(clip.screen) : undefined,
     advancedGroup, onAdvancedChange: setAdvancedGroup, alphaTrigger,
     onChange: addSettings,

@@ -161,6 +161,8 @@ export interface SettingsPanelProps {
   hasClip: boolean;
   pinned: boolean;
   pendingTitle?: string;
+  /** 自动 is chosen but nothing is loaded, so which keying mode it uses is not known yet. */
+  pendingAuto?: boolean;
   /** Set while 自动 is the active card: what it picked and why. */
   auto?: { label: string; reason: string };
   advancedGroup: AdvancedGroup;
@@ -204,7 +206,8 @@ export function SettingsPanel(props: SettingsPanelProps) {
   };
   const basic = unmix ? [...unmixBasic, erosion] : basicFields;
   const color = unmix ? unmixColor : chromaFields;
-  const shape = unmix ? unmixShape : shapeFields;
+  // A grown edge (from a recipe) stays adjustable; erosion alone is the basic slider.
+  const shape = unmix && settings.grow <= 0 ? unmixShape : shapeFields;
   return (
     <div className="space-y-4 p-4">
       <div className="flex items-center justify-between gap-2">
@@ -271,7 +274,8 @@ export function SettingsPanel(props: SettingsPanelProps) {
         </AccordionItem>
       </Accordion>
       {!props.hasClip && <p className="text-xs text-muted-foreground">
-        {props.pendingTitle ? `载入素材后使用「${props.pendingTitle}」。` : "可以先选预设，载入素材后再看效果。"}
+        {props.pendingAuto ? "载入素材后，「自动」才会按背景色选定方式，到时再微调参数。"
+          : props.pendingTitle ? `载入素材后使用「${props.pendingTitle}」。` : "可以先选预设，载入素材后再看效果。"}
       </p>}
     </div>
   );

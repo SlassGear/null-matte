@@ -78,7 +78,8 @@ export function resolveAuto(screen: Clip["screen"]): AutoChoice {
   const pick = (id: string, label: string, reason: string) =>
     ({ preset: byId(id), settings: { ...byId(id).settings, color }, label, reason });
   const see = "纱、烟、发丝会保留半透明。像素风素材想要硬边，可以改选「绿幕」。";
-  if (s >= 0.35 && v >= 0.25) {
+  // Same bounds as suggestedScreen, so every detected screen reaches a colour branch.
+  if (s >= 0.35 && v * 255 >= 60) {
     if (h >= 75 && h < 175) return pick("unmix", "半透明 · 绿幕", "背景是绿色，" + see);
     if (h >= 175 && h < 265) return pick("unmix", "半透明 · 蓝幕", "背景是蓝色，" + see);
     if (h >= 265 && h < 345) {
@@ -91,12 +92,15 @@ export function resolveAuto(screen: Clip["screen"]): AutoChoice {
     reason: "背景不是常见的绿、蓝、洋红或黄色，按当前背景色做色键。" };
 }
 
+function suggestedSettings(clip: Clip) {
+  const suggested = presets.find(p => p.id === clip.suggested);
+  return suggested && normalize(suggested.settings.enabled && clip.screen ? { ...suggested.settings, color: clip.screen } : suggested.settings, defaults(clip.screen));
+}
+
 /** Demos start from their catalog suggestion; anything the user brings starts on 自动. */
 export function initialRecipe(clip: Clip): Recipe {
-  const suggested = presets.find(p => p.id === clip.suggested);
-  if (!suggested) return { shared: resolveAuto(clip.screen).settings, overrides: {}, preset: "auto" };
-  const shared = normalize(suggested.settings.enabled && clip.screen ? { ...suggested.settings, color: clip.screen } : suggested.settings, defaults(clip.screen));
-  return { shared, overrides: {}, preset: suggested.id };
+  const shared = suggestedSettings(clip);
+  return shared ? { shared, overrides: {}, preset: clip.suggested } : { shared: resolveAuto(clip.screen).settings, overrides: {}, preset: "auto" };
 }
 
 export function sameSettings(a: Settings, b: Settings) {
@@ -107,8 +111,9 @@ export function sameSettings(a: Settings, b: Settings) {
 /** `screen` undefined means no clip is loaded yet, so the screen is still unknown. */
 type Screen = Clip["screen"] | undefined;
 
-export function matchPreset(settings: Settings, screen: Screen, custom: readonly Preset[]) {
-  return [...presets, ...custom].find(p => sameSettings(settingsForPreset(p, screen), settings));
+/** The card these values equal. 自动 only counts when it was the card chosen (`base`). */
+export function matchPreset(settings: Settings, screen: Screen, custom: readonly Preset[], base?: string) {
+  return [...presets, ...custom].find(p => (p.id !== "auto" || base === "auto") && sameSettings(settingsForPreset(p, screen), settings));
 }
 
 /** Which preset card to highlight, and whether its values were changed by hand since. */
@@ -117,14 +122,14 @@ export function presetState(settings: Settings, screen: Screen, base: string | u
   const baseSettings = known && settingsForPreset(known, screen);
   // 自动 and the card it picked hold the same values; keep the one the user chose lit.
   if (baseSettings && sameSettings(baseSettings, settings)) return { id: known.id, adjusted: false };
-  const exact = matchPreset(settings, screen, custom);
+  const exact = matchPreset(settings, screen, custom, base);
   if (exact) return { id: exact.id, adjusted: false };
   return { id: known?.id, adjusted: true, base: baseSettings };
 }
 
 /** A stored recipe nobody has tuned: one preset as is, no single-frame overrides. */
 export function untouched(recipe: Recipe | undefined, screen: Clip["screen"]) {
-  return !!recipe && !Object.keys(recipe.overrides).length && !!matchPreset(recipe.shared, screen, []);
+  return !!recipe && !Object.keys(recipe.overrides).length && !!matchPreset(recipe.shared, screen, [], recipe.preset);
 }
 
 function hueSatVal([r, g, b]: [number, number, number]) {
@@ -196,8 +201,10 @@ export function parseRecipe(value: unknown): RecipeFile {
 }
 
 export function importRecipe(clip: Clip, file: RecipeFile) {
-  // Recipes from before the unmix mode have no mode and were keyed with chroma.
-  const shared = normalize({ mode: "chroma", ...file.settings }, initialRecipe(clip).shared);
+  // Recipes from before the unmix mode have no mode and were keyed with chroma; keys a file
+  // leaves out are filled as before 自动 existed.
+  const mode = file.settings.mode === "unmix" ? "unmix" : "chroma";
+  const shared = normalize({ ...file.settings, mode }, suggestedSettings(clip) ?? defaults(clip.screen));
   const overrides: Record<number, Settings> = {};
   let skipped = 0;
   const matches = new Map<string, number[]>();

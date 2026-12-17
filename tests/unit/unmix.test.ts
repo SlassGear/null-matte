@@ -153,6 +153,21 @@ describe("unmix keying on a gradient green screen", () => {
     expect([l1 - l0, r0 - r1]).toEqual([2, 2]);
   });
 
+  test("growing or feathering the edge gives revealed pixels the colour around them, not a dark rim", () => {
+    for (const patch of [{ feather: 2 }, { grow: 2 }]) {
+      const keyed = key(raster, patch);
+      let checked = 0;
+      for (let y = 4; y < 40; y++) for (let x = 4; x < 40; x++) {
+        const [r, g, b, a] = px(keyed, x, y);
+        // Beside the smoke's left and top edges, away from corners where the veil and the
+        // blocks blend in, the only visible content nearby is the smoke itself.
+        const beside = (x < 8 && y >= 12 && y < 34) || (y < 8 && x >= 12 && x < 28);
+        if (a > 0 && beside) { expect(Math.min(r, g, b)).toBeGreaterThan(190); checked++; }
+      }
+      expect(checked).toBeGreaterThan(40);
+    }
+  });
+
   test("respects transparent source pixels", () => {
     const copy = new Uint8ClampedArray(raster.data);
     const i = (66 * W + 80) * 4;
@@ -197,6 +212,8 @@ describe("自动 picks by screen colour", () => {
     ["#f4ef00", "yellow", "chroma", "黄幕"],
     [null, "alpha", "chroma", "保留透明"],
     ["#e03010", undefined, "chroma", "色键"],
+    // The darkest screen suggestedScreen still accepts.
+    ["#063f08", "unmix", "unmix", "半透明 · 绿幕"],
   ])("%s", (screen, preset, mode, label) => {
     const auto = resolveAuto(screen);
     expect([auto.preset?.id, auto.settings.mode, auto.label]).toEqual([preset, mode, label]);
@@ -220,6 +237,12 @@ describe("自动 picks by screen colour", () => {
     expect(presetState({ ...shared, tolerance: 6 }, "#04ed0d", "auto", [])).toMatchObject({ id: "auto", adjusted: true });
   });
 
+  test("自动 is not lit for values the user reached through another card", () => {
+    const protect = resolveAuto("#e603bb").settings;
+    expect(presetState(protect, "#e603bb", undefined, []).id).toBe("magenta-protect");
+    expect(presetState(resolveAuto(null).settings, null, "green", []).id).toBe("alpha");
+  });
+
   test("保留半透明 follows any detected screen colour", () => {
     const unmix = presets.find(p => p.id === "unmix")!;
     expect(presetState({ ...unmix.settings, color: "#e03010" }, "#e03010", "unmix", []).id).toBe("unmix");
@@ -238,6 +261,14 @@ describe("recipes across versions", () => {
   test("a recipe from before the unmix mode still keys with chroma", () => {
     const file = parseRecipe({ schema: "muxian.recipe/1", settings: { ...old, hue: 30 }, overrides: [] });
     expect(importRecipe(clip, file).recipe.shared).toMatchObject({ mode: "chroma", hue: 30, tolerance: 2.5 });
+  });
+
+  test("keys an old recipe leaves out are filled as before, and a bad mode means chroma", () => {
+    const magenta = { ...clip, screen: "#e603bb" };
+    const partial = parseRecipe({ schema: "muxian.recipe/1", settings: { color: "#e603bb", enabled: true }, overrides: [] });
+    expect(importRecipe(magenta, partial).recipe.shared).toMatchObject({ mode: "chroma", hue: 24, sat: 66 });
+    const typo = parseRecipe({ schema: "muxian.recipe/1", settings: { mode: "Chroma" }, overrides: [] });
+    expect(importRecipe(clip, typo).recipe.shared.mode).toBe("chroma");
   });
 
   test("unmix settings survive export and import", () => {

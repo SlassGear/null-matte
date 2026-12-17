@@ -94,15 +94,30 @@ function screenMap(c, sure, key, w, h, radius) {
   return bg;
 }
 
-/** Spreads opaque colours outwards (pyramid push-pull), with each pixel's distance to them. */
+/** Opaque colours spread outwards, with each pixel's distance to the nearest opaque pixel. */
 function fillOpaque(fg, alpha, w, h) {
   const size = w * h;
-  let weight = new Float32Array(size), num = new Float32Array(size * 3);
+  const weight = new Float32Array(size), num = new Float32Array(size * 3);
   for (let i = 0; i < size; i++) if (alpha[i] >= OPAQUE) {
     weight[i] = 1;
     for (let ch = 0; ch < 3; ch++) num[i * 3 + ch] = fg[i * 3 + ch];
   }
-  const dist = chamfer(weight, w, h);
+  return { local: pushPull(num, weight, w, h), dist: chamfer(weight, w, h) };
+}
+
+/**
+ * Colour for pixels that only become visible when the edge grows or is feathered: the visible
+ * foreground around them, weighted by coverage, so smoke and veils with no opaque neighbour
+ * do not get a black rim.
+ */
+export function spreadColour(fg, alpha, w, h) {
+  const size = w * h, num = new Float32Array(size * 3);
+  for (let i = 0; i < size; i++) for (let ch = 0; ch < 3; ch++) num[i * 3 + ch] = fg[i * 3 + ch] * alpha[i];
+  return pushPull(num, alpha, w, h);
+}
+
+/** Fills every pixel from weighted colours (num = colour * weight) by a pyramid push-pull. */
+function pushPull(num, weight, w, h) {
   const stack = [];
   let lw = w, lh = h;
   for (let level = 0; level < 8; level++) {
@@ -150,7 +165,7 @@ function fillOpaque(fg, alpha, w, h) {
     }
     est = next; top = fine;
   }
-  return { local: est, dist };
+  return est;
 }
 
 /** Two-pass chamfer distance (1, √2) from every pixel to the nearest pixel set in `inside`. */
@@ -182,10 +197,7 @@ function chamfer(inside, w, h) {
   return d;
 }
 
-/**
- * Coverage and straight foreground colour, both 0..1. `alpha` already includes the source
- * alpha; `local` is the nearby opaque colour, used for pixels that later grow into view.
- */
+/** Coverage and straight foreground colour, both 0..1. `alpha` already includes the source alpha. */
 export function unmixPlanes(image, p, keyRgb) {
   const { width: w, height: h, data } = image;
   const size = w * h;
@@ -266,5 +278,5 @@ export function unmixPlanes(image, p, keyRgb) {
     for (let ch = 0; ch < 3; ch++) fg[o + ch] = snapped > 0 ? clip(fg[o + ch]) : 0;
     alpha[i] = snapped * data[j] / 255;
   }
-  return { alpha, fg, local };
+  return { alpha, fg };
 }
