@@ -1,5 +1,6 @@
 import { CircleHelp, Download, Ellipsis, FileJson, FileUp, Moon, Send, SlidersHorizontal, Sun, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { Library } from "@/components/library";
 import { autoFor, FirstRunWizard, ModeGuide, scenarios, type Scenario } from "@/components/mode-guide";
 import { ExportDialog, ImportDialog, WorkProgress, type Activity } from "@/components/media-dialogs";
@@ -283,10 +284,12 @@ export default function App() {
     try {
       const active = new BufferedPlayback({
         clip, first, loop, original, settings: settingsAt,
-        present: (i, result) => {
+        // Commit each frame inside its animation frame; otherwise a busy main thread can run two
+        // ticks before React renders and the earlier frame is never painted.
+        present: (i, result) => flushSync(() => {
           setIndex(i);
           setRendered({ clip: clip.id, index: i, settings: settingsAt(i), preview: result });
-        },
+        }),
         buffering: setBuffer,
         ended: error => {
           if (playback.current !== active) return;
