@@ -1,6 +1,10 @@
+export type KeyMode = "chroma" | "unmix";
+
 export interface Settings {
   enabled: boolean;
   color: string;
+  /** "chroma": HSV window. "unmix": colour difference plus screen unmixing, keeps see-through. */
+  mode: KeyMode;
   hue: number;
   sat: number;
   value: number;
@@ -12,6 +16,14 @@ export interface Settings {
   gamma: number;
   grow: number;
   feather: number;
+  /** Unmix only, percent: near-screen coverage that snaps to transparent. */
+  tolerance: number;
+  /** Unmix only, percent: near-solid coverage that snaps to opaque. */
+  solid: number;
+  /** Unmix only, 0–100: how much leftover screen colour in see-through pixels turns grey. */
+  balance: number;
+  /** Unmix only, px: reach of the per-pixel screen estimate; 0 uses the key colour everywhere. */
+  screenRadius: number;
 }
 
 export interface Raster {

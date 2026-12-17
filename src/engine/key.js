@@ -1,4 +1,9 @@
-// A CPU-only chroma matte with separately adjustable coverage and RGB.
+// A CPU-only matte with separately adjustable coverage and RGB. Two ways to find the screen:
+// "chroma" (an HSV window, hard-edged, good for pixel art and near-screen costumes) and
+// "unmix" (colour difference plus screen unmixing, keeps veils, smoke and hair see-through).
+import { clip, morphPlane, softenPlane } from './planes.js';
+import { unmixPlanes } from './unmix.js';
+
 export const fields = [
   { key:'hue', name:'色相容差', min:0,max:85,step:1, unit:'°', hint:'與幕布顏色色相可相差的角度，越寬越容易摳掉近色服裝。' },
   { key:'sat', name:'最低飽和度', min:0,max:100,step:1, unit:'%', hint:'降低時，接近中性的像素也可能被色鍵移除。' },
@@ -14,13 +19,18 @@ export const alphaFields = [
   { key:'grow', name:'邊緣擴張', min:-5,max:5,step:1, unit:'px', hint:'負值收縮，正值擴張。使用原始畫布的像素尺寸。' },
   { key:'feather', name:'邊緣羽化', min:0,max:5,step:1, unit:'px', hint:'0 保持現有輪廓。正值對 Alpha 使用小範圍模糊。' },
 ];
+export const unmixFields = [
+  { key:'tolerance', name:'背景容差', min:0,max:20,step:.5, digits:1, unit:'%', hint:'離幕布多近就算全透明。' },
+  { key:'solid', name:'實心閾值', min:0,max:30,step:1, unit:'%', hint:'接近不透明的像素直接算作不透明。' },
+  { key:'balance', name:'溢色平衡', min:0,max:100,step:1, unit:'%', hint:'半透明像素裡殘留的幕布色壓成中性灰。' },
+  { key:'screenRadius', name:'漸變幕布', min:0,max:64,step:1, unit:'px', hint:'按局部幕布色摳不均勻的背景；0 只用單一顏色。' },
+];
 export const quick = {
   magenta: {color:'#e802bd',hue:24,sat:66,value:44},
   green: {color:'#04ed0d',hue:27,sat:60,value:41},
   yellow: {color:'#f4ef00',hue:27,sat:60,value:41},
 };
 
-const clip = (v,l=0,h=1)=>Math.max(l,Math.min(h,v));
 const smooth = (a,b,x)=>{
   if (a===b) return Number(x>=b);
   const t=clip((x-a)/(b-a)); return t*t*(3-2*t);
@@ -53,8 +63,9 @@ export function defaults(screen) {
     if (h>=80&&h<175) family='green';
     else if(h>32&&h<80)family='yellow';
   }
-  return {...quick[family],color:rgb?asHex(rgb):'#00aa3d', enabled:Boolean(rgb),
-          soft:16,unmix:72,spill:66,black:0,white:100,gamma:1,grow:0,feather:0};
+  return {...quick[family],color:rgb?asHex(rgb):'#00aa3d', enabled:Boolean(rgb), mode:'chroma',
+          soft:16,unmix:72,spill:66,black:0,white:100,gamma:1,grow:0,feather:0,
+          tolerance:2.5,solid:0,balance:30,screenRadius:24};
 }
 export function estimateBorder(image) {
   const {width:w,height:h,data}=image;
@@ -68,53 +79,6 @@ export function estimateBorder(image) {
   return asHex(samples.map(a=>{a.sort((x,y)=>x-y);return a[Math.floor(a.length/2)];}));
 }
 
-function morphPlane(data,w,h,radius,grow) {
-  if(!radius)return data;
-  const transit=new Float32Array(data.length), out=new Float32Array(data.length);
-  for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
-    let best=grow?0:1;
-    for(let dx=-radius;dx<=radius;dx++){
-      const xx=x+dx;
-      const v=xx<0||xx>=w?0:data[y*w+xx];
-      best=grow?Math.max(best,v):Math.min(best,v);
-    }
-    transit[y*w+x]=best;
-  }
-  for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
-    let best=grow?0:1;
-    for(let dy=-radius;dy<=radius;dy++){
-      const yy=y+dy;
-      const v=yy<0||yy>=h?0:transit[yy*w+x];
-      best=grow?Math.max(best,v):Math.min(best,v);
-    }
-    out[y*w+x]=best;
-  }
-  return out;
-}
-function softenPlane(alpha,w,h,r) {
-  if(!r)return alpha;
-  const a=new Float32Array(alpha.length),b=new Float32Array(alpha.length),n=2*r+1;
-  for(let y=0;y<h;y++){
-    const off=y*w;
-    let v=0;
-    for(let x=0;x<Math.min(w,r+1);x++)v+=alpha[off+x];
-    for(let x=0;x<w;x++){
-      a[off+x]=v/n;
-      if(x-r>=0)v-=alpha[off+x-r];
-      if(x+r+1<w)v+=alpha[off+x+r+1];
-    }
-  }
-  for(let x=0;x<w;x++){
-    let v=0;
-    for(let y=0;y<Math.min(h,r+1);y++)v+=a[y*w+x];
-    for(let y=0;y<h;y++){
-      b[y*w+x]=v/n;
-      if(y-r>=0)v-=a[(y-r)*w+x];
-      if(y+r+1<h)v+=a[(y+r+1)*w+x];
-    }
-  }
-  return b;
-}
 function gamutAlpha(rgb,key,m) {
   let low=m;
   for(let c=0;c<3;c++){
@@ -124,10 +88,45 @@ function gamutAlpha(rgb,key,m) {
   return clip(low,.03,1);
 }
 
+/** Levels, then grow/erode, then feather: the coverage edits both keyers share. */
+function shapeAlpha(alphas,w,h,p) {
+  const size=w*h;
+  const afterLevels=new Float32Array(size);
+  const lo=p.black/100, hi=Math.max(lo+.005,p.white/100), power=1/p.gamma;
+  for(let i=0;i<size;i++) {
+    const a=clip((alphas[i]-lo)/(hi-lo));
+    afterLevels[i]=power===1?a:Math.pow(a,power);
+  }
+  return softenPlane(morphPlane(afterLevels,w,h,Math.abs(p.grow),p.grow>0),w,h,p.feather);
+}
+
 export function keyFrame(image, p) {
+  const key=parseHex(p.color)||[0,170,61];
+  if (p.enabled && p.mode==='unmix') return unmixFrame(image,p,key);
+  return chromaFrame(image,p,key);
+}
+
+function unmixFrame(image,p,key) {
+  const {width:w,height:h}=image;
+  const size=w*h;
+  const {alpha,fg,local}=unmixPlanes(image,p,key);
+  const post=shapeAlpha(alpha,w,h,p);
+  const out=new Uint8ClampedArray(size*4);
+  let transparent=0, partial=0;
+  for(let i=0,j=0;i<size;i++,j+=4) {
+    const a=post[i];
+    if(a<=1/510){transparent++;continue;}
+    if(a<509/510)partial++;
+    // Pixels that only became visible by growing the edge take the nearby opaque colour.
+    const rgb=alpha[i]>0?fg:local;
+    out[j]=rgb[i*3]*255;out[j+1]=rgb[i*3+1]*255;out[j+2]=rgb[i*3+2]*255;out[j+3]=a*255;
+  }
+  return {data:out,transparent,partial,pixels:size};
+}
+
+function chromaFrame(image,p,key) {
   const {width:w,height:h,data}=image;
   const size=w*h;
-  const key=parseHex(p.color)||[0,170,61];
   const enabled=Boolean(p.enabled);
   const [kh,ks]=hsv(...key);
   const soft=p.soft/100, widen=soft*20, sat=p.sat/100, value=p.value/100;
@@ -151,13 +150,7 @@ export function keyFrame(image, p) {
     hdist[i]=d;
     alphas[i]=a*data[j+3]/255;
   }
-  const afterLevels=new Float32Array(size);
-  const lo=p.black/100, hi=Math.max(lo+.005,p.white/100), power=1/p.gamma;
-  for(let i=0;i<size;i++) {
-    const a=clip((alphas[i]-lo)/(hi-lo));
-    afterLevels[i]=power===1?a:Math.pow(a,power);
-  }
-  const post=softenPlane(morphPlane(afterLevels,w,h,Math.abs(p.grow),p.grow>0),w,h,p.feather);
+  const post=shapeAlpha(alphas,w,h,p);
   let fringe=null;
   if(enabled && p.spill>0 && ks>.12)fringe=morphPlane(alphas,w,h,3,false);
   const keyLum=key[0]*LUMA[0]+key[1]*LUMA[1]+key[2]*LUMA[2];

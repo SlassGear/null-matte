@@ -1,4 +1,4 @@
-import { alphaFields, asHex, defaults, fields, parseHex } from "./key.js";
+import { alphaFields, asHex, defaults, fields, parseHex, unmixFields } from "./key.js";
 import type { Clip, Recipe, RecipeFile, Settings } from "./types";
 
 export interface Preset {
@@ -8,7 +8,21 @@ export interface Preset {
   settings: Settings;
 }
 
+const unmix: Settings = { ...defaults("#04ed0d"), mode: "unmix" };
+
 export const presets: readonly Preset[] = [
+  {
+    id: "auto",
+    title: "自动",
+    detail: "按检测到的背景色选方案：绿幕、蓝幕保留半透明，洋红用“洋红 · 保紫”，黄底用“黄幕”，透明底保留原有透明。",
+    settings: unmix,
+  },
+  {
+    id: "unmix",
+    title: "保留半透明",
+    detail: "纱、烟、水花、发丝保留半透明，背景色去得干净。跟随检测到的背景色，绿幕、蓝幕效果最好。",
+    settings: unmix,
+  },
   { id: "green", title: "绿幕", detail: "常规绿底，保留深色轮廓。", settings: defaults("#04ed0d") },
   {
     id: "magenta-protect",
@@ -21,9 +35,11 @@ export const presets: readonly Preset[] = [
   { id: "alpha", title: "保留透明", detail: "素材已经是透明底时使用，只保留原有透明度，不做色键。", settings: defaults(null) },
 ];
 
+const numeric = [...fields, ...alphaFields, ...unmixFields];
+
 export function normalize(candidate: Partial<Settings> | undefined, seed: Settings): Settings {
   const result = { ...seed };
-  for (const field of [...fields, ...alphaFields]) {
+  for (const field of numeric) {
     const value = candidate?.[field.key];
     if (typeof value !== "number" || !Number.isFinite(value)) continue;
     result[field.key] = Math.min(field.max, Math.max(field.min, field.step === 1 ? Math.round(value) : value));
@@ -31,32 +47,79 @@ export function normalize(candidate: Partial<Settings> | undefined, seed: Settin
   const color = parseHex(candidate?.color);
   if (color) result.color = asHex(color);
   if (typeof candidate?.enabled === "boolean") result.enabled = candidate.enabled;
+  if (candidate?.mode === "chroma" || candidate?.mode === "unmix") result.mode = candidate.mode;
   return result;
 }
 
+export interface AutoChoice {
+  /** The card the automatic choice equals, if any. */
+  preset?: Preset;
+  settings: Settings;
+  /** What was chosen, e.g. "半透明 · 绿幕". */
+  label: string;
+  /** Why, and what to pick instead when it does not suit the clip. */
+  reason: string;
+}
+
+/**
+ * What the 自动 card uses for a detected screen. Green and blue keep semi-transparency;
+ * magenta and yellow keep their chroma presets, because unmixing them would also thin out
+ * purple and orange costumes; a transparent source keeps its alpha.
+ */
+export function resolveAuto(screen: Clip["screen"]): AutoChoice {
+  const byId = (id: string) => presets.find(p => p.id === id)!;
+  const rgb = parseHex(screen);
+  if (!rgb) {
+    return { preset: byId("alpha"), settings: byId("alpha").settings, label: "保留透明",
+      reason: "没有检测到统一的背景色（透明底，或背景不是纯色），只保留原有透明度。要去背景请用「从画面取色」，或选一张背景卡片。" };
+  }
+  const color = asHex(rgb);
+  const [h, s, v] = hueSatVal(rgb);
+  const pick = (id: string, label: string, reason: string) =>
+    ({ preset: byId(id), settings: { ...byId(id).settings, color }, label, reason });
+  const see = "纱、烟、发丝会保留半透明。像素风素材想要硬边，可以改选「绿幕」。";
+  if (s >= 0.35 && v >= 0.25) {
+    if (h >= 75 && h < 175) return pick("unmix", "半透明 · 绿幕", "背景是绿色，" + see);
+    if (h >= 175 && h < 265) return pick("unmix", "半透明 · 蓝幕", "背景是蓝色，" + see);
+    if (h >= 265 && h < 345) {
+      return pick("magenta-protect", "洋红 · 保紫", "背景是洋红色，用色键并保护紫色，披风、描边不会被误抠。");
+    }
+    if (h >= 32 && h < 75) return pick("yellow", "黄幕", "背景是黄色，用色键，橙色、金色部分不会变半透明。");
+  }
+  // Grey, red or orange backdrops: the plain chroma keyer tuned to that colour.
+  return { settings: defaults(color), label: "色键",
+    reason: "背景不是常见的绿、蓝、洋红或黄色，按当前背景色做色键。" };
+}
+
+/** Demos start from their catalog suggestion; anything the user brings starts on 自动. */
 export function initialRecipe(clip: Clip): Recipe {
   const suggested = presets.find(p => p.id === clip.suggested);
-  const shared = suggested
-    ? normalize(suggested.settings.enabled && clip.screen ? { ...suggested.settings, color: clip.screen } : suggested.settings, defaults(clip.screen))
-    : defaults(clip.screen);
-  return { shared, overrides: {}, preset: suggested?.id ?? matchPreset(shared, clip.screen, [])?.id };
+  if (!suggested) return { shared: resolveAuto(clip.screen).settings, overrides: {}, preset: "auto" };
+  const shared = normalize(suggested.settings.enabled && clip.screen ? { ...suggested.settings, color: clip.screen } : suggested.settings, defaults(clip.screen));
+  return { shared, overrides: {}, preset: suggested.id };
 }
 
 export function sameSettings(a: Settings, b: Settings) {
-  return a.enabled === b.enabled && a.color.toLowerCase() === b.color.toLowerCase() &&
-    [...fields, ...alphaFields].every(f => Math.abs(a[f.key] - b[f.key]) < 1e-9);
+  return a.enabled === b.enabled && a.mode === b.mode && a.color.toLowerCase() === b.color.toLowerCase() &&
+    numeric.every(f => Math.abs(a[f.key] - b[f.key]) < 1e-9);
 }
 
-export function matchPreset(settings: Settings, screen: Clip["screen"], custom: readonly Preset[]) {
+/** `screen` undefined means no clip is loaded yet, so the screen is still unknown. */
+type Screen = Clip["screen"] | undefined;
+
+export function matchPreset(settings: Settings, screen: Screen, custom: readonly Preset[]) {
   return [...presets, ...custom].find(p => sameSettings(settingsForPreset(p, screen), settings));
 }
 
 /** Which preset card to highlight, and whether its values were changed by hand since. */
-export function presetState(settings: Settings, screen: Clip["screen"], base: string | undefined, custom: readonly Preset[]) {
+export function presetState(settings: Settings, screen: Screen, base: string | undefined, custom: readonly Preset[]) {
+  const known = [...presets, ...custom].find(p => p.id === base);
+  const baseSettings = known && settingsForPreset(known, screen);
+  // 自动 and the card it picked hold the same values; keep the one the user chose lit.
+  if (baseSettings && sameSettings(baseSettings, settings)) return { id: known.id, adjusted: false };
   const exact = matchPreset(settings, screen, custom);
   if (exact) return { id: exact.id, adjusted: false };
-  const known = [...presets, ...custom].find(p => p.id === base);
-  return { id: known?.id, adjusted: true, base: known && settingsForPreset(known, screen) };
+  return { id: known?.id, adjusted: true, base: baseSettings };
 }
 
 /** A stored recipe nobody has tuned: one preset as is, no single-frame overrides. */
@@ -81,8 +144,11 @@ export function sameScreen(c: [number, number, number], p: [number, number, numb
   return gap <= 20 && cs >= 0.6 && ps >= 0.6 && cv >= 0.6 && pv >= 0.6;
 }
 
-export function settingsForPreset(preset: Preset, screen: Clip["screen"]): Settings {
+export function settingsForPreset(preset: Preset, screen: Screen): Settings {
+  if (preset.id === "auto") return screen === undefined ? preset.settings : resolveAuto(screen).settings;
   const c = parseHex(screen), p = parseHex(preset.settings.color);
+  // Unmixing works on any saturated screen colour, so this card always follows the screen.
+  if (preset.id === "unmix" && c) return { ...preset.settings, color: asHex(c) };
   const near = !preset.id.startsWith("custom-") && preset.settings.enabled && c && p && sameScreen(c, p);
   return near ? { ...preset.settings, color: asHex(c) } : preset.settings;
 }
@@ -128,7 +194,8 @@ export function parseRecipe(value: unknown): RecipeFile {
 }
 
 export function importRecipe(clip: Clip, file: RecipeFile) {
-  const shared = normalize(file.settings, initialRecipe(clip).shared);
+  // Recipes from before the unmix mode have no mode and were keyed with chroma.
+  const shared = normalize({ mode: "chroma", ...file.settings }, initialRecipe(clip).shared);
   const overrides: Record<number, Settings> = {};
   let skipped = 0;
   const matches = new Map<string, number[]>();
@@ -146,4 +213,33 @@ export function importRecipe(clip: Clip, file: RecipeFile) {
     skipped,
     frame: Math.max(0, Math.min(clip.frames.length - 1, file.frame)),
   };
+}
+
+/**
+ * Recipes and presets saved in localStorage by any earlier version: drops malformed entries
+ * and fills settings added since (an old recipe without `mode` keeps chroma keying).
+ */
+export function readStoredRecipes(value: unknown): Record<string, Recipe> {
+  if (!object(value)) return {};
+  const result: Record<string, Recipe> = {};
+  for (const [id, row] of Object.entries(value)) {
+    if (!object(row) || !object(row.shared)) continue;
+    const shared = normalize(row.shared as Partial<Settings>, defaults(null));
+    const overrides: Record<number, Settings> = {};
+    if (object(row.overrides)) for (const [index, values] of Object.entries(row.overrides)) {
+      if (object(values) && /^\d+$/.test(index)) overrides[Number(index)] = normalize(values as Partial<Settings>, shared);
+    }
+    result[id] = { shared, overrides, ...(typeof row.preset === "string" ? { preset: row.preset } : {}) };
+  }
+  return result;
+}
+
+export function readStoredPresets(value: unknown): Preset[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap(row => object(row) && typeof row.id === "string" && typeof row.title === "string" && object(row.settings)
+    ? [{
+      id: row.id, title: row.title, detail: typeof row.detail === "string" ? row.detail : "我保存的预设。",
+      settings: normalize(row.settings as Partial<Settings>, defaults(null)),
+    }]
+    : []);
 }
