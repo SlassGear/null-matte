@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { alphaFields, asHex, fields, parseHex, unmixFields, type Field } from "@/engine/key.js";
-import { presets, resolveAuto, type Preset } from "@/engine/recipes";
+import { isAuto, presets, resolveAuto, type AutoId, type Preset } from "@/engine/recipes";
 import type { Settings } from "@/engine/types";
 import { cn } from "@/lib/utils";
 
@@ -67,7 +67,7 @@ const checker = "repeating-conic-gradient(#bbb 0 25%, #fff 0 50%) 0 0 / 6px 6px"
 
 function Swatch({ preset, screen }: { preset: Preset; screen?: string | null }) {
   const color = parseHex(screen) ? screen! : preset.settings.color;
-  const style = preset.id === "auto"
+  const style = isAuto(preset.id)
     ? { background: "conic-gradient(#04ed0d 0 25%, #1f4cff 0 50%, #e603bb 0 75%, #f4ef00 0)" }
     : preset.id === "unmix" ? { background: `linear-gradient(135deg, ${color} 50%, transparent 50%), ${checker}` }
       : !preset.settings.enabled ? { background: checker } : { background: preset.settings.color };
@@ -80,6 +80,8 @@ export interface PresetCardsProps {
   adjusted: boolean;
   /** Detected screen of the loaded clip; undefined before anything is loaded. */
   screen?: string | null;
+  /** The 自动 card the user's scenario shows; the other one appears only while it is active. */
+  auto: AutoId;
   onPreset: (preset: Preset) => void;
 }
 
@@ -87,7 +89,7 @@ export interface PresetCardsProps {
 function cardDetail(preset: Preset, screen: string | null | undefined) {
   if (screen === undefined) return preset.detail;
   const auto = resolveAuto(screen);
-  if (preset.id === "auto") return `${preset.detail} 当前：${auto.label}。`;
+  if (isAuto(preset.id)) return `${preset.detail} 当前：${resolveAuto(screen, preset.id === "auto-hard").label}。`;
   if (preset.id === "unmix" && (auto.preset?.id === "magenta-protect" || auto.preset?.id === "yellow")) {
     return `${preset.detail} 当前背景是${auto.preset.id === "yellow" ? "黄色" : "洋红色"}，颜色相近的${auto.preset.id === "yellow" ? "橙色、金色" : "紫色、粉色"}部分也会变成半透明。`;
   }
@@ -95,10 +97,10 @@ function cardDetail(preset: Preset, screen: string | null | undefined) {
 }
 
 /** Background presets as cards; the highlighted card is the preset the current values came from. */
-export function PresetCards({ custom, active, adjusted, screen, onPreset }: PresetCardsProps) {
+export function PresetCards({ custom, active, adjusted, screen, auto, onPreset }: PresetCardsProps) {
   return (
     <div role="radiogroup" aria-label="背景预设" className="flex max-w-full items-center gap-1.5 overflow-x-auto">
-      {[...presets, ...custom].map(p => {
+      {[...presets, ...custom].filter(p => !isAuto(p.id) || p.id === auto || p.id === active).map(p => {
         const on = p.id === active;
         const detail = cardDetail(p, screen);
         return (
@@ -109,8 +111,8 @@ export function PresetCards({ custom, active, adjusted, screen, onPreset }: Pres
               className="flex items-center gap-1.5 rounded-md py-1 pl-2 text-xs whitespace-nowrap focus-visible:outline-2">
               <Swatch preset={p} screen={screen} />
               <span className={on ? "font-semibold" : undefined}>{p.title}</span>
-              {p.id === "auto" && on && screen !== undefined &&
-                <span className="text-[10px] text-muted-foreground">{resolveAuto(screen).label}</span>}
+              {isAuto(p.id) && on && screen !== undefined &&
+                <span className="text-[10px] text-muted-foreground">{resolveAuto(screen, p.id === "auto-hard").label}</span>}
               {p.id === "magenta-protect" && <span className="text-[10px] text-muted-foreground">推荐</span>}
               {on && adjusted && <Badge variant="outline" className="h-4 px-1 text-[10px]">已调整</Badge>}
             </button>

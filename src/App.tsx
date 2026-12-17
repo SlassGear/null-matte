@@ -1,6 +1,7 @@
-import { Download, Ellipsis, FileJson, FileUp, Moon, Send, SlidersHorizontal, Sun, Upload, X } from "lucide-react";
+import { CircleHelp, Download, Ellipsis, FileJson, FileUp, Moon, Send, SlidersHorizontal, Sun, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Library } from "@/components/library";
+import { autoFor, FirstRunWizard, ModeGuide, scenarios, type Scenario } from "@/components/mode-guide";
 import { ExportDialog, ImportDialog, WorkProgress, type Activity } from "@/components/media-dialogs";
 import { EstimateButton, PickColorButton, PresetCards, ScreenColor, SettingsPanel, type AdvancedGroup, type SettingsPanelProps } from "@/components/settings-panel";
 import { Button } from "@/components/ui/button";
@@ -9,14 +10,14 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { Viewer, type PreviewView } from "@/components/viewer";
 import { asHex, defaults, estimateBorder } from "@/engine/key.js";
 import { pickedFrom, planImport, type ImportPlan, type Picked } from "@/engine/import-plan";
-import { exportRecipe, importRecipe, initialRecipe, normalize, presets, readStoredPresets, readStoredRecipes, resolveAuto, presetState, settingsForPreset, untouched, type Preset } from "@/engine/recipes";
+import { exportRecipe, importRecipe, initialRecipe, isAuto, normalize, presets, readStoredPresets, readStoredRecipes, resolveAuto, presetState, settingsForPreset, untouched, type Preset } from "@/engine/recipes";
 import { offsets } from "@/engine/timeline";
 import type { Clip, Recipe, Scale, Settings } from "@/engine/types";
 import type { ExportKind, FramePreview, PreviewRequest } from "@/engine/worker-protocol";
 import { BufferedPlayback, type PlaybackBuffer } from "@/lib/buffered-playback";
 import { getDemos, loadDemo, type Demo } from "@/lib/demos";
 import { hasFiles, picksFromDrop } from "@/lib/drop-files";
-import { connectHost, TOOL, type LoadMessage } from "@/lib/host";
+import { connectHost, hostRequested, TOOL, type LoadMessage } from "@/lib/host";
 import { Processor } from "@/lib/worker-client";
 
 const storagePrefix = "sequence-frame-keyer/v1/";
@@ -100,6 +101,11 @@ export default function App() {
     draft: null,
   }));
   const [custom, setCustom] = useState(() => readStoredPresets(readStored("presets", [])));
+  // Asked once on first use. Studio sessions and shared demo links open straight to work.
+  const [scenario, setScenario] = useState(() => readStored<{ scenario?: Scenario } | null>("guide", null)?.scenario);
+  const [wizard, setWizard] = useState(() => !scenario && !hostRequested() && !/(^|[#&])(demo|preset)=/.test(location.hash));
+  const [guideOpen, setGuideOpen] = useState(false);
+  const autoId = autoFor(scenario);
   const [dark, setDark] = useState(() => readStored("dark", false));
   const [demos, setDemos] = useState<Demo[]>([]);
   const [demoError, setDemoError] = useState("");
@@ -132,7 +138,7 @@ export default function App() {
   const previewer = useRef<LatestPreview | null>(null);
   const playback = useRef<BufferedPlayback | null>(null);
   const firstLink = useRef(false);
-  const recipe = useMemo(() => clip ? recipes[clip.id] ?? initialRecipe(clip) : null, [clip, recipes]);
+  const recipe = useMemo(() => clip ? recipes[clip.id] ?? initialRecipe(clip, autoId) : null, [autoId, clip, recipes]);
   const settings = useMemo(
     () => recipe?.overrides[index] ?? recipe?.shared ??
       (draft ? normalize(draft.changes, draft.preset.settings) : defaults(null)),
@@ -194,7 +200,7 @@ export default function App() {
     setLoop(next.loop);
     setRecipeState(prior => {
       if (!imported && !prior.draft) return prior;
-      const current = prior.recipes[next.id] ?? initialRecipe(next);
+      const current = prior.recipes[next.id] ?? initialRecipe(next, autoId);
       const applied = imported ?? (prior.draft ? {
         ...current,
         shared: normalize(prior.draft.changes, settingsForPreset(prior.draft.preset, next.screen)),
@@ -202,7 +208,7 @@ export default function App() {
       } : current);
       return { draft: null, recipes: { ...prior.recipes, [next.id]: applied } };
     });
-  }, [stopPlayback]);
+  }, [autoId, stopPlayback]);
 
   const cancel = useCallback(() => {
     task.current?.stop();
@@ -360,7 +366,7 @@ export default function App() {
     stopPlayback();
     setRecipeState(prior => ({
       ...prior,
-      recipes: { ...prior.recipes, [clip.id]: update(prior.recipes[clip.id] ?? initialRecipe(clip)) },
+      recipes: { ...prior.recipes, [clip.id]: update(prior.recipes[clip.id] ?? initialRecipe(clip, autoId)) },
     }));
   }
   function addSettings(patch: Partial<Settings>) {
@@ -393,7 +399,7 @@ export default function App() {
     }
     if (recipe?.overrides[index]) pin();
     else {
-      const initial = initialRecipe(clip);
+      const initial = initialRecipe(clip, autoId);
       mutateRecipe(prior => ({ ...prior, shared: initial.shared, preset: initial.preset }));
     }
   }
@@ -404,12 +410,19 @@ export default function App() {
       mutateRecipe(prior => prior.overrides[index]
         ? { ...prior, overrides: { ...prior.overrides, [index]: values } }
         : { ...prior, shared: values, preset: preset.id });
-      const chosen = preset.id === "auto" ? `（${resolveAuto(clip.screen).label}）` : "";
+      const chosen = isAuto(preset.id) ? `（${resolveAuto(clip.screen, preset.id === "auto-hard").label}）` : "";
       setNotice(`已使用预设 · ${preset.title}${chosen}${recipe?.overrides[index] ? "（仅当前帧）" : ""}`);
     } else {
       setRecipeState(prior => ({ ...prior, draft: { preset, changes: {} } }));
       setNotice(`已预选 · ${preset.title}，载入素材后应用。`);
     }
+  }
+  function chooseScenario(next: Scenario) {
+    setScenario(next);
+    store("guide", { scenario: next });
+    setWizard(false);
+    const picked = scenarios.find(s => s.id === next)!;
+    setNotice(`使用场景：${picked.title}。${picked.recommend}`);
   }
   function sample(color: string | null) {
     setPicking(false);
@@ -600,9 +613,9 @@ export default function App() {
   const settingProps: SettingsPanelProps = {
     settings, base: presetInfo.adjusted ? presetInfo.base : undefined,
     // 自动 picks its sliders from the screen colour, so they wait for a clip.
-    disabled: !clip && (!draft || draft.preset.id === "auto"), hasClip: !!clip, pinned,
-    pendingTitle: draft?.preset.title, pendingAuto: !clip && draft?.preset.id === "auto",
-    auto: clip && presetInfo.id === "auto" ? resolveAuto(clip.screen) : undefined,
+    disabled: !clip && (!draft || isAuto(draft.preset.id)), hasClip: !!clip, pinned,
+    pendingTitle: draft?.preset.title, pendingAuto: !clip && isAuto(draft?.preset.id),
+    auto: clip && isAuto(presetInfo.id) ? resolveAuto(clip.screen, presetInfo.id === "auto-hard") : undefined,
     advancedGroup, onAdvancedChange: setAdvancedGroup, alphaTrigger,
     onChange: addSettings,
     onSavePreset: name => {
@@ -656,8 +669,13 @@ export default function App() {
         <p className="rounded-md border border-destructive/30 p-2 text-sm text-destructive" role="alert">{error}</p>
       </div>}
       <div role="group" aria-label="抠图工具" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2">
-        <PresetCards custom={custom} active={presetInfo.id} adjusted={presetInfo.adjusted}
-          screen={clip ? clip.screen : undefined} onPreset={usePreset} />
+        <div className="flex max-w-full items-center gap-1.5">
+          <PresetCards custom={custom} active={presetInfo.id} adjusted={presetInfo.adjusted}
+            screen={clip ? clip.screen : undefined} auto={autoId} onPreset={usePreset} />
+          <Button size="sm" variant="ghost" className="shrink-0" onClick={() => setGuideOpen(true)}>
+            <CircleHelp />怎么选
+          </Button>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <ScreenColor settings={settings} disabled={!clip && !draft} onChange={addSettings} />
           <PickColorButton picking={picking} canSample={canSample} onPick={togglePicking} />
@@ -710,6 +728,8 @@ export default function App() {
         松开以导入图片、序列文件夹或 ZIP
       </div>
     </div>}
+    <FirstRunWizard open={wizard} onChoose={chooseScenario} />
+    <ModeGuide open={guideOpen} onOpenChange={setGuideOpen} scenario={scenario} onScenario={chooseScenario} />
     {clip && <ExportDialog key={clip.id} open={exportOpen} onOpen={showExport} clip={clip} frame={index} activity={activity}
       error={error} onCancel={cancel} onExport={(kind, scale) => void doExport(kind, scale)} />}
   </div>;

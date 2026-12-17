@@ -9,6 +9,11 @@ const slashUrl = "/#demo=gate-knight-b-slash-native&frame=1";
 const walkUrl = "/#demo=gate-knight-b-walk-native&frame=1";
 const loadSlash = "加载 B 版骑士 · 右挥斩";
 const loadWalk = "加载 B 版骑士 · 正面行走";
+// The first-run scenario question is answered for every test except those tagged @first-run.
+test.beforeEach(async ({ page }, info) => {
+  if (info.tags.includes("@first-run")) return;
+  await page.addInitScript(() => localStorage.setItem("sequence-frame-keyer/v1/guide", JSON.stringify({ scenario: "unsure" })));
+});
 // Native-size assets can take longer to fetch, decode, or buffer on hosted runners.
 const mediaReady = expect.configure({ timeout: 25_000 });
 
@@ -640,4 +645,57 @@ test("切换卡片时参数随方式变化，配方记住保留半透明和调�
   await page.getByRole("button", { name: "微调" }).click();
   await expect(sidebar.getByRole("slider", { name: "背景容差" })).toHaveAttribute("aria-valuenow", "3");
   await expect(sidebar.getByRole("slider", { name: "边缘腐蚀" })).toBeVisible();
+});
+
+test("第一次打开问使用场景，按场景推荐自动方式，之后不再问", { tag: "@first-run" }, async ({ page }) => {
+  await page.goto("/");
+  const wizard = page.getByRole("dialog", { name: "你主要抠什么素材？" });
+  await expect(wizard).toBeVisible();
+  await expect(wizard.getByRole("button", { name: "使用推荐" })).toBeDisabled();
+  await wizard.getByRole("radio", { name: /像素风/ }).click();
+  await expect(wizard.getByText(/推荐硬边版的「自动」/)).toBeVisible();
+  await wizard.getByRole("button", { name: "使用推荐" }).click();
+  await expect(wizard).toBeHidden();
+
+  await expect(await importFiles(page, { name: "smoke.png", mimeType: "image/png", buffer: smokePng() })).toBeHidden();
+  const cards = page.getByRole("radiogroup", { name: "背景预设" });
+  await expect(cards.getByRole("radio", { name: /^自动/ })).toHaveCount(1);
+  await expect(cards.getByRole("radio", { name: /^自动.*绿幕 · 硬边/ })).toHaveAttribute("aria-checked", "true");
+  const sidebar = page.getByRole("complementary", { name: "微调" });
+  await page.getByRole("button", { name: "微调" }).click();
+  await expect(sidebar.getByRole("slider", { name: "过渡柔度" })).toBeVisible();
+  await page.getByRole("button", { name: "微调" }).click();
+
+  // The guide explains each card and changes the scenario; an untouched clip follows it.
+  await page.getByRole("button", { name: "怎么选" }).click();
+  const guide = page.getByRole("dialog", { name: "抠图方式怎么选" });
+  await expect(guide.getByText("插画、特效：纱、烟、水花、玻璃、发丝要透出背景。")).toBeVisible();
+  await expect(guide.getByRole("radio", { name: /像素风/ })).toHaveAttribute("aria-checked", "true");
+  await guide.getByRole("radio", { name: /插画、特效/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(guide).toBeHidden();
+  await expect(cards.getByRole("radio", { name: /^自动.*半透明 · 绿幕/ })).toHaveAttribute("aria-checked", "true");
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
+  await expect(wizard).toHaveCount(0);
+});
+
+test("跳过向导也不再问；Studio 和示例链接直接打开，不弹向导", { tag: "@first-run" }, async ({ page }) => {
+  await page.goto(walkUrl);
+  await mediaReady(page.getByLabel("当前帧预览")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goto("/#host=h3studio");
+  await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.goto("/");
+  await page.reload();
+  const wizard = page.getByRole("dialog", { name: "你主要抠什么素材？" });
+  await expect(wizard).toBeVisible();
+  await wizard.getByRole("button", { name: "跳过" }).click();
+  await expect(wizard).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
+  await expect(wizard).toHaveCount(0);
 });

@@ -10,6 +10,13 @@ export interface Preset {
 
 const unmix: Settings = { ...defaults("#04ed0d"), mode: "unmix" };
 
+/**
+ * The two flavours of the 自动 card. Only one is shown, chosen by the first-run scenario:
+ * "auto" keeps semi-transparency on green and blue screens, "auto-hard" keeps hard chroma edges.
+ */
+export type AutoId = "auto" | "auto-hard";
+export const isAuto = (id: string | undefined): id is AutoId => id === "auto" || id === "auto-hard";
+
 export const presets: readonly Preset[] = [
   {
     id: "auto",
@@ -18,12 +25,18 @@ export const presets: readonly Preset[] = [
     settings: unmix,
   },
   {
+    id: "auto-hard",
+    title: "自动",
+    detail: "按检测到的背景色选色键预设，保持清晰硬边：绿底用“绿幕”，洋红用“洋红 · 保紫”，黄底用“黄幕”，透明底保留原有透明。",
+    settings: defaults("#04ed0d"),
+  },
+  {
     id: "unmix",
     title: "保留半透明",
-    detail: "纱、烟、水花、发丝保留半透明，背景色去得干净。跟随检测到的背景色，绿幕、蓝幕效果最好。",
+    detail: "适合插画、特效：纱、烟、水花、玻璃、发丝保留半透明，背景色去得干净，背景亮度不均也能抠匀。跟随检测到的背景色，绿幕、蓝幕效果最好；边缘偏柔，像素风要硬边请用色键卡片。",
     settings: unmix,
   },
-  { id: "green", title: "绿幕", detail: "常规绿底，保留深色轮廓。", settings: defaults("#04ed0d") },
+  { id: "green", title: "绿幕", detail: "色键，适合像素风、硬边角色和卡通描边：常规绿底，轮廓清晰，保留深色描边。纱、烟这类半透明会变实或被抠掉。", settings: defaults("#04ed0d") },
   {
     id: "magenta-protect",
     title: "洋红 · 保紫",
@@ -31,7 +44,7 @@ export const presets: readonly Preset[] = [
     settings: { ...defaults("#e603bb"), hue: 14, sat: 82, value: 66, soft: 12, spill: 40 },
   },
   { id: "magenta", title: "洋红 · 宽", detail: "色域更宽，抠得更干净，但紫色、粉色部分可能被一起抠掉。", settings: defaults("#e603bb") },
-  { id: "yellow", title: "黄幕", detail: "高亮黄底。", settings: defaults("#f4ef00") },
+  { id: "yellow", title: "黄幕", detail: "色键，高亮黄底，轮廓清晰。", settings: defaults("#f4ef00") },
   { id: "alpha", title: "保留透明", detail: "素材已经是透明底时使用，只保留原有透明度，不做色键。", settings: defaults(null) },
 ];
 
@@ -66,7 +79,7 @@ export interface AutoChoice {
  * magenta and yellow keep their chroma presets, because unmixing them would also thin out
  * purple and orange costumes; a transparent source keeps its alpha.
  */
-export function resolveAuto(screen: Clip["screen"]): AutoChoice {
+export function resolveAuto(screen: Clip["screen"], hard = false): AutoChoice {
   const byId = (id: string) => presets.find(p => p.id === id)!;
   const rgb = parseHex(screen);
   if (!rgb) {
@@ -80,6 +93,13 @@ export function resolveAuto(screen: Clip["screen"]): AutoChoice {
   const see = "纱、烟、发丝会保留半透明。像素风素材想要硬边，可以改选「绿幕」。";
   // Same bounds as suggestedScreen, so every detected screen reaches a colour branch.
   if (s >= 0.35 && v * 255 >= 60) {
+    if (hard && h >= 75 && h < 175) {
+      return pick("green", "绿幕 · 硬边", "背景是绿色，按你选的像素风、硬边场景用色键，轮廓清晰。纱、烟要保留半透明时改选「保留半透明」。");
+    }
+    if (hard && h >= 175 && h < 265) {
+      return { settings: defaults(color), label: "蓝幕 · 硬边",
+        reason: "背景是蓝色，按你选的像素风、硬边场景用色键，轮廓清晰。纱、烟要保留半透明时改选「保留半透明」。" };
+    }
     if (h >= 75 && h < 175) return pick("unmix", "半透明 · 绿幕", "背景是绿色，" + see);
     if (h >= 175 && h < 265) return pick("unmix", "半透明 · 蓝幕", "背景是蓝色，" + see);
     if (h >= 265 && h < 345) {
@@ -98,9 +118,10 @@ function suggestedSettings(clip: Clip) {
 }
 
 /** Demos start from their catalog suggestion; anything the user brings starts on 自动. */
-export function initialRecipe(clip: Clip): Recipe {
+export function initialRecipe(clip: Clip, auto: AutoId = "auto"): Recipe {
   const shared = suggestedSettings(clip);
-  return shared ? { shared, overrides: {}, preset: clip.suggested } : { shared: resolveAuto(clip.screen).settings, overrides: {}, preset: "auto" };
+  return shared ? { shared, overrides: {}, preset: clip.suggested }
+    : { shared: resolveAuto(clip.screen, auto === "auto-hard").settings, overrides: {}, preset: auto };
 }
 
 export function sameSettings(a: Settings, b: Settings) {
@@ -113,7 +134,7 @@ type Screen = Clip["screen"] | undefined;
 
 /** The card these values equal. 自动 only counts when it was the card chosen (`base`). */
 export function matchPreset(settings: Settings, screen: Screen, custom: readonly Preset[], base?: string) {
-  return [...presets, ...custom].find(p => (p.id !== "auto" || base === "auto") && sameSettings(settingsForPreset(p, screen), settings));
+  return [...presets, ...custom].find(p => (!isAuto(p.id) || base === p.id) && sameSettings(settingsForPreset(p, screen), settings));
 }
 
 /** Which preset card to highlight, and whether its values were changed by hand since. */
@@ -150,7 +171,7 @@ export function sameScreen(c: [number, number, number], p: [number, number, numb
 }
 
 export function settingsForPreset(preset: Preset, screen: Screen): Settings {
-  if (preset.id === "auto") return screen === undefined ? preset.settings : resolveAuto(screen).settings;
+  if (isAuto(preset.id)) return screen === undefined ? preset.settings : resolveAuto(screen, preset.id === "auto-hard").settings;
   const c = parseHex(screen), p = parseHex(preset.settings.color);
   // Unmixing works on any saturated screen colour, so this card always follows the screen.
   if (preset.id === "unmix" && c) return { ...preset.settings, color: asHex(c) };

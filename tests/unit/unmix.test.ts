@@ -220,6 +220,13 @@ describe("自动 picks by screen colour", () => {
     if (screen && preset !== "alpha") expect(auto.settings.color).toBe(screen);
   });
 
+  test("硬边场景的自动 keeps chroma on green and blue", () => {
+    expect(resolveAuto("#04ed0d", true)).toMatchObject({ preset: { id: "green" }, label: "绿幕 · 硬边", settings: { mode: "chroma", color: "#04ed0d" } });
+    expect(resolveAuto("#1f4cff", true)).toMatchObject({ label: "蓝幕 · 硬边", settings: { mode: "chroma" } });
+    expect(resolveAuto("#e603bb", true).preset?.id).toBe("magenta-protect");
+    expect(resolveAuto(null, true).preset?.id).toBe("alpha");
+  });
+
   const clip = (screen: string | null, suggested?: string): Clip => ({
     id: "c", name: "c", width: 1, height: 1, loop: true, screen, suggested,
     frames: [{ name: "a.png", hash: "h0", durationMs: 100, blob: new Blob() }],
@@ -228,6 +235,8 @@ describe("自动 picks by screen colour", () => {
   test("imports start on 自动, demos on their suggestion", () => {
     expect(initialRecipe(clip("#04ed0d"))).toMatchObject({ preset: "auto", shared: { mode: "unmix", color: "#04ed0d" } });
     expect(initialRecipe(clip("#e603bb", "magenta-protect"))).toMatchObject({ preset: "magenta-protect", shared: { mode: "chroma" } });
+    expect(initialRecipe(clip("#04ed0d"), "auto-hard")).toMatchObject({ preset: "auto-hard", shared: { mode: "chroma", hue: 27 } });
+    expect(initialRecipe(clip("#e603bb", "magenta-protect"), "auto-hard").preset).toBe("magenta-protect");
   });
 
   test("the card the user chose stays lit when 自动 picked the same values", () => {
@@ -235,6 +244,10 @@ describe("自动 picks by screen colour", () => {
     expect(presetState(shared, "#04ed0d", "auto", []).id).toBe("auto");
     expect(presetState(shared, "#04ed0d", "unmix", []).id).toBe("unmix");
     expect(presetState({ ...shared, tolerance: 6 }, "#04ed0d", "auto", [])).toMatchObject({ id: "auto", adjusted: true });
+    const hard = resolveAuto("#04ed0d", true).settings;
+    expect(presetState(hard, "#04ed0d", "auto-hard", []).id).toBe("auto-hard");
+    expect(presetState(hard, "#04ed0d", "green", []).id).toBe("green");
+    expect(presetState(hard, "#04ed0d", undefined, []).id).toBe("green");
   });
 
   test("自动 is not lit for values the user reached through another card", () => {
