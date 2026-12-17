@@ -221,8 +221,12 @@ describe("自动 picks by screen colour", () => {
   });
 
   test("硬边场景的自动 keeps chroma on green and blue", () => {
-    expect(resolveAuto("#04ed0d", true)).toMatchObject({ preset: { id: "green" }, label: "绿幕 · 硬边", settings: { mode: "chroma", color: "#04ed0d" } });
-    expect(resolveAuto("#1f4cff", true)).toMatchObject({ label: "蓝幕 · 硬边", settings: { mode: "chroma" } });
+    expect(resolveAuto("#04ed0d", true)).toMatchObject({ preset: { id: "green" }, label: "绿幕（色键）", settings: { mode: "chroma", color: "#04ed0d" } });
+    const blue = resolveAuto("#1f4cff", true);
+    expect(blue).toMatchObject({ label: "蓝幕（色键）", settings: { mode: "chroma" } });
+    // The chroma defaults for a blue key do remove a blue screen and keep a yellow costume.
+    const keyed = keyFrame({ width: 2, height: 1, data: new Uint8ClampedArray([31, 76, 255, 255, 240, 220, 30, 255]) }, blue.settings).data;
+    expect([keyed[3], keyed[7]]).toEqual([0, 255]);
     expect(resolveAuto("#e603bb", true).preset?.id).toBe("magenta-protect");
     expect(resolveAuto(null, true).preset?.id).toBe("alpha");
   });

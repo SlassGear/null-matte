@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { Viewer, type PreviewView } from "@/components/viewer";
 import { asHex, defaults, estimateBorder } from "@/engine/key.js";
 import { pickedFrom, planImport, type ImportPlan, type Picked } from "@/engine/import-plan";
-import { exportRecipe, importRecipe, initialRecipe, isAuto, normalize, presets, readStoredPresets, readStoredRecipes, resolveAuto, presetState, settingsForPreset, untouched, type Preset } from "@/engine/recipes";
+import { exportRecipe, importRecipe, initialRecipe, isAuto, normalize, presets, readStoredPresets, readStoredRecipes, resolveAuto, sameSettings, presetState, settingsForPreset, untouched, type Preset } from "@/engine/recipes";
 import { offsets } from "@/engine/timeline";
 import type { Clip, Recipe, Scale, Settings } from "@/engine/types";
 import type { ExportKind, FramePreview, PreviewRequest } from "@/engine/worker-protocol";
@@ -102,7 +102,10 @@ export default function App() {
   }));
   const [custom, setCustom] = useState(() => readStoredPresets(readStored("presets", [])));
   // Asked once on first use. Studio sessions and shared demo links open straight to work.
-  const [scenario, setScenario] = useState(() => readStored<{ scenario?: Scenario } | null>("guide", null)?.scenario);
+  const [scenario, setScenario] = useState(() => {
+    const saved = readStored<{ scenario?: unknown } | null>("guide", null)?.scenario;
+    return scenarios.find(s => s.id === saved)?.id;
+  });
   const [wizard, setWizard] = useState(() => !scenario && !hostRequested() && !/(^|[#&])(demo|preset)=/.test(location.hash));
   const [guideOpen, setGuideOpen] = useState(false);
   const autoId = autoFor(scenario);
@@ -418,6 +421,23 @@ export default function App() {
     }
   }
   function chooseScenario(next: Scenario) {
+    const nextAuto = autoFor(next);
+    if (nextAuto !== autoId) {
+      stopPlayback();
+      // A 自动 card already chosen and left untuned follows the new flavour.
+      const card = presets.find(p => p.id === nextAuto)!;
+      setRecipeState(prior => {
+        const recipes = { ...prior.recipes };
+        for (const c of clips) {
+          const r = recipes[c.id], from = presets.find(p => p.id === r?.preset);
+          if (!r || !from || !isAuto(from.id) || Object.keys(r.overrides).length ||
+              !sameSettings(r.shared, settingsForPreset(from, c.screen))) continue;
+          recipes[c.id] = { ...r, shared: settingsForPreset(card, c.screen), preset: nextAuto };
+        }
+        const draft = prior.draft && isAuto(prior.draft.preset.id) ? { ...prior.draft, preset: card } : prior.draft;
+        return { recipes, draft };
+      });
+    }
     setScenario(next);
     store("guide", { scenario: next });
     setWizard(false);
@@ -615,7 +635,9 @@ export default function App() {
     // 自动 picks its sliders from the screen colour, so they wait for a clip.
     disabled: !clip && (!draft || isAuto(draft.preset.id)), hasClip: !!clip, pinned,
     pendingTitle: draft?.preset.title, pendingAuto: !clip && isAuto(draft?.preset.id),
-    auto: clip && isAuto(presetInfo.id) ? resolveAuto(clip.screen, presetInfo.id === "auto-hard") : undefined,
+    auto: clip && isAuto(presetInfo.id)
+      ? { ...resolveAuto(clip.screen, presetInfo.id === "auto-hard"), title: presets.find(p => p.id === presetInfo.id)!.title }
+      : undefined,
     advancedGroup, onAdvancedChange: setAdvancedGroup, alphaTrigger,
     onChange: addSettings,
     onSavePreset: name => {

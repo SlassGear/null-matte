@@ -653,14 +653,17 @@ test("第一次打开问使用场景，按场景推荐自动方式，之后不�
   await expect(wizard).toBeVisible();
   await expect(wizard.getByRole("button", { name: "使用推荐" })).toBeDisabled();
   await wizard.getByRole("radio", { name: /像素风/ }).click();
-  await expect(wizard.getByText(/推荐硬边版的「自动」/)).toBeVisible();
+  await expect(wizard.getByText(/推荐「自动 · 硬边」/)).toBeVisible();
+  // Clicking outside is not an answer.
+  await page.mouse.click(5, 5);
+  await expect(wizard).toBeVisible();
   await wizard.getByRole("button", { name: "使用推荐" }).click();
   await expect(wizard).toBeHidden();
 
   await expect(await importFiles(page, { name: "smoke.png", mimeType: "image/png", buffer: smokePng() })).toBeHidden();
   const cards = page.getByRole("radiogroup", { name: "背景预设" });
   await expect(cards.getByRole("radio", { name: /^自动/ })).toHaveCount(1);
-  await expect(cards.getByRole("radio", { name: /^自动.*绿幕 · 硬边/ })).toHaveAttribute("aria-checked", "true");
+  await expect(cards.getByRole("radio", { name: /^自动 · 硬边.*绿幕（色键）/ })).toHaveAttribute("aria-checked", "true");
   const sidebar = page.getByRole("complementary", { name: "微调" });
   await page.getByRole("button", { name: "微调" }).click();
   await expect(sidebar.getByRole("slider", { name: "过渡柔度" })).toBeVisible();
@@ -675,6 +678,7 @@ test("第一次打开问使用场景，按场景推荐自动方式，之后不�
   await page.keyboard.press("Escape");
   await expect(guide).toBeHidden();
   await expect(cards.getByRole("radio", { name: /^自动.*半透明 · 绿幕/ })).toHaveAttribute("aria-checked", "true");
+  await expect(cards.getByRole("radio", { name: /^自动/ })).toHaveCount(1);
 
   await page.reload();
   await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
@@ -685,7 +689,9 @@ test("跳过向导也不再问；Studio 和示例链接直接打开，不弹向�
   await page.goto(walkUrl);
   await mediaReady(page.getByLabel("当前帧预览")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Only the hash differs, so reload to start the app again in host mode.
   await page.goto("/#host=h3studio");
+  await page.reload();
   await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -698,4 +704,17 @@ test("跳过向导也不再问；Studio 和示例链接直接打开，不弹向�
   await page.reload();
   await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
   await expect(wizard).toHaveCount(0);
+});
+
+test("先选了自动再改使用场景，载入后用新场景的自动", async ({ page }) => {
+  await page.goto("/");
+  const cards = page.getByRole("radiogroup", { name: "背景预设" });
+  await cards.getByRole("radio", { name: /^自动/ }).click();
+  await page.getByRole("button", { name: "怎么选" }).click();
+  await page.getByRole("dialog", { name: "抠图方式怎么选" }).getByRole("radio", { name: /像素风/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(cards.getByRole("radio", { name: /^自动 · 硬边/ })).toHaveAttribute("aria-checked", "true");
+  await expect(await importFiles(page, { name: "smoke.png", mimeType: "image/png", buffer: smokePng() })).toBeHidden();
+  await expect(cards.getByRole("radio", { name: /^自动/ })).toHaveCount(1);
+  await expect(cards.getByRole("radio", { name: /^自动 · 硬边.*绿幕（色键）/ })).toHaveAttribute("aria-checked", "true");
 });

@@ -166,7 +166,7 @@ export interface SettingsPanelProps {
   /** 自动 is chosen but nothing is loaded, so which keying mode it uses is not known yet. */
   pendingAuto?: boolean;
   /** Set while 自动 is the active card: what it picked and why. */
-  auto?: { label: string; reason: string };
+  auto?: { title: string; label: string; reason: string };
   advancedGroup: AdvancedGroup;
   alphaTrigger: Ref<HTMLButtonElement>;
   onAdvancedChange: (group: AdvancedGroup) => void;
@@ -222,7 +222,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
         </Button>
       </div>
       {props.auto && <p className="rounded-md bg-muted p-2 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">自动：{props.auto.label}</span>{" "}{props.auto.reason}
+        <span className="font-medium text-foreground">{props.auto.title}：{props.auto.label}</span>{" "}{props.auto.reason}
       </p>}
       {!settings.enabled && <p className="rounded-md bg-muted p-2 text-xs text-muted-foreground">
         “保留透明”不做色键；要去背景请选上方的背景预设或背景色。

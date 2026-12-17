@@ -26,8 +26,8 @@ export const presets: readonly Preset[] = [
   },
   {
     id: "auto-hard",
-    title: "自动",
-    detail: "按检测到的背景色选色键预设，保持清晰硬边：绿底用“绿幕”，洋红用“洋红 · 保紫”，黄底用“黄幕”，透明底保留原有透明。",
+    title: "自动 · 硬边",
+    detail: "按检测到的背景色选色键，保持清晰硬边：绿底用“绿幕”，蓝底按背景色做色键，洋红用“洋红 · 保紫”，黄底用“黄幕”，透明底保留原有透明。",
     settings: defaults("#04ed0d"),
   },
   {
@@ -90,18 +90,18 @@ export function resolveAuto(screen: Clip["screen"], hard = false): AutoChoice {
   const [h, s, v] = hueSatVal(rgb);
   const pick = (id: string, label: string, reason: string) =>
     ({ preset: byId(id), settings: { ...byId(id).settings, color }, label, reason });
-  const see = "纱、烟、发丝会保留半透明。像素风素材想要硬边，可以改选「绿幕」。";
+  const see = "纱、烟、发丝会保留半透明。像素风素材想要硬边，可在「怎么选」里把使用场景改成像素风";
   // Same bounds as suggestedScreen, so every detected screen reaches a colour branch.
   if (s >= 0.35 && v * 255 >= 60) {
     if (hard && h >= 75 && h < 175) {
-      return pick("green", "绿幕 · 硬边", "背景是绿色，按你选的像素风、硬边场景用色键，轮廓清晰。纱、烟要保留半透明时改选「保留半透明」。");
+      return pick("green", "绿幕（色键）", "背景是绿色，按你选的像素风、硬边场景用色键，轮廓清晰。纱、烟要保留半透明时改选「保留半透明」。");
     }
     if (hard && h >= 175 && h < 265) {
-      return { settings: defaults(color), label: "蓝幕 · 硬边",
+      return { settings: defaults(color), label: "蓝幕（色键）",
         reason: "背景是蓝色，按你选的像素风、硬边场景用色键，轮廓清晰。纱、烟要保留半透明时改选「保留半透明」。" };
     }
-    if (h >= 75 && h < 175) return pick("unmix", "半透明 · 绿幕", "背景是绿色，" + see);
-    if (h >= 175 && h < 265) return pick("unmix", "半透明 · 蓝幕", "背景是蓝色，" + see);
+    if (h >= 75 && h < 175) return pick("unmix", "半透明 · 绿幕", "背景是绿色，" + see + "，或改选「绿幕」。");
+    if (h >= 175 && h < 265) return pick("unmix", "半透明 · 蓝幕", "背景是蓝色，" + see + "。");
     if (h >= 265 && h < 345) {
       return pick("magenta-protect", "洋红 · 保紫", "背景是洋红色，用色键并保护紫色，披风、描边不会被误抠。");
     }

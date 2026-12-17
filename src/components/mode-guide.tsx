@@ -16,7 +16,7 @@ export const scenarios: { id: Scenario; title: string; detail: string; recommend
   },
   {
     id: "hard", title: "像素风、硬边角色", detail: "序列帧动画、卡通描边，想要清晰利落的轮廓。",
-    recommend: "推荐硬边版的「自动」：按背景色选色键预设，轮廓清晰，边缘不发虚。",
+    recommend: "推荐「自动 · 硬边」：按背景色选色键，轮廓清晰，边缘不发虚。",
   },
   {
     id: "unsure", title: "还不确定", detail: "先试试看。",
@@ -26,7 +26,10 @@ export const scenarios: { id: Scenario; title: string; detail: string; recommend
 
 /** Which card suits which material; shown from the 怎么选 button. */
 const modes: { title: string; when: string; note: string }[] = [
-  { title: "自动", when: "不确定时用。按检测到的背景色选方案，面板会写明选了什么。", note: "" },
+  {
+    title: "自动", when: "不确定时用。按检测到的背景色选方案，面板会写明选了什么。",
+    note: "使用场景选「像素风、硬边」时显示为「自动 · 硬边」：绿底、蓝底也用色键。",
+  },
   {
     title: "保留半透明", when: "插画、特效：纱、烟、水花、玻璃、发丝要透出背景。",
     note: "绿幕、蓝幕效果最好；边缘偏柔，真正的绿色物体也会变透明。",
@@ -68,7 +71,8 @@ export function FirstRunWizard({ open, onChoose }: { open: boolean; onChoose(sce
   const picked = scenarios.find(s => s.id === value);
   return (
     <Dialog open={open} onOpenChange={next => { if (!next) onChoose("unsure"); }}>
-      <DialogContent className="sm:max-w-md">
+      {/* A stray click outside should not count as an answer; 跳过, Esc and × do. */}
+      <DialogContent className="sm:max-w-md" onInteractOutside={event => event.preventDefault()}>
         <DialogHeader>
           <DialogTitle>你主要抠什么素材？</DialogTitle>
           <DialogDescription>选一个最接近的场景，推荐对应的抠图方式。只问这一次，之后可以在「怎么选」里修改。</DialogDescription>
