@@ -230,8 +230,8 @@ export function SettingsPanel(props: SettingsPanelProps) {
           <AccordionContent className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-0.5">
-                <Label htmlFor={id + "enabled"} className="text-xs">启用色键</Label>
-                <Hint label="启用色键">关闭后不去背景，只保留素材原有的透明度。</Hint>
+                <Label htmlFor={id + "enabled"} className="text-xs">去除背景</Label>
+                <Hint label="去除背景">关闭后不去背景，只保留素材原有的透明度。</Hint>
               </span>
               <Switch id={id + "enabled"} checked={settings.enabled} disabled={disabled}
                 onCheckedChange={enabled => props.onChange({ enabled })} />
