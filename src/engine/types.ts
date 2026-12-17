@@ -68,6 +68,8 @@ export interface RecipeFile {
   frame: number;
   settings: Partial<Settings>;
   overrides: { index: number; image: string; settings: Partial<Settings> }[];
+  /** Card the shared settings started from; older files have none. */
+  preset?: string;
 }
 
 export interface Scale {

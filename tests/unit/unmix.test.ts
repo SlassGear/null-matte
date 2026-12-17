@@ -242,9 +242,9 @@ describe("recipes across versions", () => {
 
   test("unmix settings survive export and import", () => {
     const shared = { ...resolveAuto("#04ed0d").settings, tolerance: 4.5, grow: -2 };
-    const json = JSON.parse(JSON.stringify(exportRecipe(clip, { shared, overrides: {} }, 0)));
-    expect(json.settings.mode).toBe("unmix");
-    expect(importRecipe(clip, parseRecipe(json)).recipe.shared).toEqual(shared);
+    const json = JSON.parse(JSON.stringify(exportRecipe(clip, { shared, overrides: {}, preset: "unmix" }, 0)));
+    expect(json).toMatchObject({ settings: { mode: "unmix" }, preset: "unmix" });
+    expect(importRecipe(clip, parseRecipe(json)).recipe).toEqual({ shared, overrides: {}, preset: "unmix" });
   });
 
   test("stored recipes and presets are completed and cleaned when read", () => {

@@ -183,7 +183,8 @@ test("demo → per-frame recipe → transparent PNG ZIP and animated WebP round-
   await expect(page.getByText("0 ms / 2333 ms", { exact: true })).toBeVisible();
   await mediaReady(page.getByLabel("当前帧预览")).toHaveAttribute("width", "704");
   await expect(page.getByLabel("当前帧预览")).toHaveAttribute("height", "576");
-  await expect(presetCards.getByRole("radio", { name: /保留透明/ })).toHaveAttribute("aria-checked", "true");
+  // A transparent re-import: 自动 keeps its alpha.
+  await expect(presetCards.getByRole("radio", { name: /^自动.*保留透明/ })).toHaveAttribute("aria-checked", "true");
 
   const zipImport = await importFiles(page, {
     name: "roundtrip.zip", mimeType: "application/zip", buffer: await readFile(zip.path),
@@ -270,7 +271,7 @@ test("桌面面板只随“微调”展开，高级参数默认收起、按组�
 
   await page.getByRole("button", { name: loadWalk, exact: true }).click();
   await mediaReady(page.getByRole("combobox", { name: "选择素材" })).toContainText("正面行走");
-  await expect(cards.getByRole("radio", { name: /绿幕/ })).toHaveAttribute("aria-checked", "true");
+  await expect(cards.getByRole("radio", { name: /^绿幕/ })).toHaveAttribute("aria-checked", "true");
   await page.reload();
   await mediaReady(page.getByLabel("当前帧预览")).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -398,8 +399,8 @@ test("H3 输出文件夹：source.json 当作帧清单，其它文件被忽略�
   await expect(page.getByRole("combobox", { name: "选择素材" })).toContainText("Gate Knight / E");
   await expect(page.getByRole("switch", { name: "循环" })).toHaveAttribute("aria-checked", "false");
   await expect(page.getByText("0 ms / 125 ms", { exact: true })).toBeVisible();
-  // Imports keep the current behavior: the magenta screen gets the generic magenta values.
-  await expect(page.getByRole("radiogroup", { name: "背景预设" }).getByRole("radio", { name: /洋红 · 宽/ }))
+  // Imports start on 自动, which keeps chroma with purple protection on a magenta screen.
+  await expect(page.getByRole("radiogroup", { name: "背景预设" }).getByRole("radio", { name: /^自动.*洋红 · 保紫/ }))
     .toHaveAttribute("aria-checked", "true");
 });
 
@@ -538,4 +539,105 @@ test("宿主模式：Studio 送来一段原帧，抠好后回传同尺寸透明 
   await page.getByRole("button", { name: "放弃" }).click();
   expect(await sentTypes(page)).toEqual(["hello", "result", "cancel"]);
   await expect(page.getByRole("button", { name: "回传 Studio" })).toHaveCount(0);
+});
+
+// 64×48 green screen with grey smoke at 40 % (x 6–25, y 6–25) and an opaque yellow block (x 34–53, y 6–25).
+function smokePng() {
+  const width = 64, height = 48, data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    let rgb = [4, 237, 13];
+    if (x >= 6 && x < 26 && y >= 6 && y < 26) rgb = rgb.map(v => Math.round(0.4 * 230 + 0.6 * v));
+    if (x >= 34 && x < 54 && y >= 6 && y < 26) rgb = [240, 220, 30];
+    data.set([...rgb, 255], (y * width + x) * 4);
+  }
+  return Buffer.from(encode({ width, height, channels: 4, data }));
+}
+const pixel = (png: ReturnType<typeof decode>, x: number, y: number) =>
+  Array.from(png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 4));
+async function firstFrame(page: Page) {
+  const zip = await saveMedia(page, /透明 PNG 序列 ZIP/);
+  const { meta, entries } = sequence(await readFile(zip.path));
+  return decode(entries[meta.frames[0].path]);
+}
+
+for (const viewport of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }]) {
+  test(`绿幕素材默认自动选保留半透明，烟雾导出为半透明，边缘腐蚀收缩轮廓（${viewport.width}×${viewport.height}）`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    const imported = await importFiles(page, { name: "smoke.png", mimeType: "image/png", buffer: smokePng() });
+    await expect(imported).toBeHidden();
+    const cards = page.getByRole("radiogroup", { name: "背景预设" });
+    await expect(cards.getByRole("radio", { name: /^自动.*半透明 · 绿幕/ })).toHaveAttribute("aria-checked", "true");
+    await expect(cards.getByRole("radio", { name: /^自动/ })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+
+    const sidebar = page.getByRole("complementary", { name: "微调" });
+    await page.getByRole("button", { name: "微调" }).click();
+    await expect(sidebar.getByText("自动：半透明 · 绿幕")).toBeVisible();
+    await expect(sidebar.getByRole("slider")).toHaveCount(2);
+    await expect(sidebar.getByRole("slider", { name: "背景容差" })).toHaveAttribute("aria-valuenow", "2.5");
+    const erosion = sidebar.getByRole("slider", { name: "边缘腐蚀" });
+    await expect(erosion).toHaveAttribute("aria-valuenow", "0");
+
+    const keyed = await firstFrame(page);
+    const [r, g, b, a] = pixel(keyed, 15, 15);
+    expect(Math.abs(a - 102)).toBeLessThanOrEqual(13);
+    expect(g).toBeLessThanOrEqual(Math.max(r, b) + 3);
+    expect(Math.min(r, g, b)).toBeGreaterThan(200);
+    expect(pixel(keyed, 2, 40)[3]).toBe(0);
+    expect(pixel(keyed, 44, 16)).toEqual([240, 220, 30, 255]);
+    expect(pixel(keyed, 34, 16)[3]).toBe(255);
+
+    await erosion.press("ArrowRight");
+    await erosion.press("ArrowRight");
+    await expect(erosion).toHaveAttribute("aria-valuenow", "2");
+    await expect(cards.getByRole("radio", { name: /^自动.*已调整/ })).toHaveAttribute("aria-checked", "true");
+    // Erosion replaces the signed edge slider instead of showing the same value twice.
+    await sidebar.getByRole("button", { name: "透明度与轮廓" }).click();
+    await expect(sidebar.getByRole("slider", { name: "边缘扩张" })).toHaveCount(0);
+    const eroded = await firstFrame(page);
+    expect([pixel(eroded, 35, 16)[3], pixel(eroded, 36, 16)[3], pixel(eroded, 51, 16)[3], pixel(eroded, 52, 16)[3]])
+      .toEqual([0, 255, 255, 0]);
+  });
+}
+
+test("切换卡片时参数随方式变化，配方记住保留半透明和调整", async ({ page }) => {
+  await page.goto("/");
+  await expect(await importFiles(page, { name: "smoke.png", mimeType: "image/png", buffer: smokePng() })).toBeHidden();
+  const cards = page.getByRole("radiogroup", { name: "背景预设" });
+  const sidebar = page.getByRole("complementary", { name: "微调" });
+  await page.getByRole("button", { name: "微调" }).click();
+
+  await cards.getByRole("radio", { name: /^绿幕/ }).click();
+  await expect(cards.getByRole("radio", { name: /^自动/ })).toHaveAttribute("aria-checked", "false");
+  await expect(sidebar.getByText(/^自动：/)).toHaveCount(0);
+  await expect(sidebar.getByRole("slider", { name: "过渡柔度" })).toBeVisible();
+  await expect(sidebar.getByRole("slider", { name: "边缘腐蚀" })).toHaveCount(0);
+
+  await cards.getByRole("radio", { name: /^保留半透明/ }).click();
+  await expect(cards.getByRole("radio", { name: /^保留半透明/ })).toHaveAttribute("aria-checked", "true");
+  const tolerance = sidebar.getByRole("slider", { name: "背景容差" });
+  await tolerance.press("ArrowRight");
+  await expect(tolerance).toHaveAttribute("aria-valuenow", "3");
+  await sidebar.getByRole("button", { name: "颜色范围与去色边" }).click();
+  for (const name of ["实心阈值", "溢色平衡", "渐变幕布"]) await expect(sidebar.getByRole("slider", { name })).toBeVisible();
+  await expect(sidebar.getByRole("slider", { name: "最低饱和度" })).toHaveCount(0);
+
+  const out = page.waitForEvent("download");
+  await page.getByRole("button", { name: "更多" }).click();
+  await page.getByRole("menuitem", { name: "导出配方" }).click();
+  const data = JSON.parse(await readFile((await (await out).path())!, "utf8"));
+  expect(data).toMatchObject({ preset: "unmix", settings: { mode: "unmix", tolerance: 3, balance: 30, screenRadius: 24 } });
+
+  await cards.getByRole("radio", { name: /^绿幕/ }).click();
+  await expect(sidebar.getByRole("slider", { name: "过渡柔度" })).toBeVisible();
+  await page.getByRole("button", { name: "微调" }).click();
+  await expect(sidebar).toHaveCount(0);
+  await expect(await importFiles(page, {
+    name: "smoke.recipe.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)),
+  })).toBeHidden();
+  await expect(cards.getByRole("radio", { name: /^保留半透明.*已调整/ })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "微调" }).click();
+  await expect(sidebar.getByRole("slider", { name: "背景容差" })).toHaveAttribute("aria-valuenow", "3");
+  await expect(sidebar.getByRole("slider", { name: "边缘腐蚀" })).toBeVisible();
 });

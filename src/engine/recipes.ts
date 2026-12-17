@@ -163,6 +163,7 @@ export function exportRecipe(clip: Clip, recipe: Recipe, frame: number): RecipeF
     overrides: clip.frames.flatMap((image, index) => recipe.overrides[index]
       ? [{ index, image: image.hash, settings: recipe.overrides[index] }]
       : []),
+    ...(recipe.preset ? { preset: recipe.preset } : {}),
   };
 }
 
@@ -190,6 +191,7 @@ export function parseRecipe(value: unknown): RecipeFile {
     frame: typeof value.frame === "number" && Number.isInteger(value.frame) ? value.frame : 0,
     settings: value.settings as Partial<Settings>,
     overrides,
+    ...(typeof value.preset === "string" ? { preset: value.preset } : {}),
   };
 }
 
@@ -209,7 +211,7 @@ export function importRecipe(clip: Clip, file: RecipeFile) {
     overrides[index] = normalize(row.settings, shared);
   }
   return {
-    recipe: { shared, overrides },
+    recipe: { shared, overrides, ...(file.preset ? { preset: file.preset } : {}) },
     skipped,
     frame: Math.max(0, Math.min(clip.frames.length - 1, file.frame)),
   };
