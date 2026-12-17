@@ -9,7 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { Viewer, type PreviewView } from "@/components/viewer";
 import { asHex, defaults, estimateBorder } from "@/engine/key.js";
 import { pickedFrom, planImport, type ImportPlan, type Picked } from "@/engine/import-plan";
-import { exportRecipe, importRecipe, initialRecipe, normalize, presets, presetState, settingsForPreset, untouched, type Preset } from "@/engine/recipes";
+import { exportRecipe, importRecipe, initialRecipe, normalize, presets, readStoredPresets, readStoredRecipes, resolveAuto, presetState, settingsForPreset, untouched, type Preset } from "@/engine/recipes";
 import { offsets } from "@/engine/timeline";
 import type { Clip, Recipe, Scale, Settings } from "@/engine/types";
 import type { ExportKind, FramePreview, PreviewRequest } from "@/engine/worker-protocol";
@@ -96,10 +96,10 @@ export default function App() {
   const [selected, setSelected] = useState("");
   const clip = clips.find(c => c.id === selected) ?? null;
   const [{ recipes, draft }, setRecipeState] = useState<RecipeState>(() => ({
-    recipes: readStored("recipes", {}),
+    recipes: readStoredRecipes(readStored("recipes", {})),
     draft: null,
   }));
-  const [custom, setCustom] = useState(() => readStored<Preset[]>("presets", []));
+  const [custom, setCustom] = useState(() => readStoredPresets(readStored("presets", [])));
   const [dark, setDark] = useState(() => readStored("dark", false));
   const [demos, setDemos] = useState<Demo[]>([]);
   const [demoError, setDemoError] = useState("");
@@ -404,7 +404,8 @@ export default function App() {
       mutateRecipe(prior => prior.overrides[index]
         ? { ...prior, overrides: { ...prior.overrides, [index]: values } }
         : { ...prior, shared: values, preset: preset.id });
-      setNotice(`已使用预设 · ${preset.title}${recipe?.overrides[index] ? "（仅当前帧）" : ""}`);
+      const chosen = preset.id === "auto" ? `（${resolveAuto(clip.screen).label}）` : "";
+      setNotice(`已使用预设 · ${preset.title}${chosen}${recipe?.overrides[index] ? "（仅当前帧）" : ""}`);
     } else {
       setRecipeState(prior => ({ ...prior, draft: { preset, changes: {} } }));
       setNotice(`已预选 · ${preset.title}，载入素材后应用。`);
@@ -593,13 +594,14 @@ export default function App() {
   const pinned = !!recipe?.overrides[index];
   // Before anything is loaded or chosen there is no preset to highlight.
   const presetInfo = clip || draft
-    ? presetState(settings, clip?.screen ?? null, clip ? recipe?.preset : draft?.preset.id, custom)
+    ? presetState(settings, clip ? clip.screen : undefined, clip ? recipe?.preset : draft?.preset.id, custom)
     : { id: undefined, adjusted: false, base: undefined };
   const estimate = () => { if (preview && ready) sample(estimateBorder(preview.raw)); };
   const settingProps: SettingsPanelProps = {
     settings, base: presetInfo.adjusted ? presetInfo.base : undefined,
     disabled: !clip && !draft, hasClip: !!clip, pinned,
     pendingTitle: draft?.preset.title,
+    auto: clip && presetInfo.id === "auto" ? resolveAuto(clip.screen) : undefined,
     advancedGroup, onAdvancedChange: setAdvancedGroup, alphaTrigger,
     onChange: addSettings,
     onSavePreset: name => {
@@ -653,7 +655,8 @@ export default function App() {
         <p className="rounded-md border border-destructive/30 p-2 text-sm text-destructive" role="alert">{error}</p>
       </div>}
       <div role="group" aria-label="抠图工具" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2">
-        <PresetCards custom={custom} active={presetInfo.id} adjusted={presetInfo.adjusted} onPreset={usePreset} />
+        <PresetCards custom={custom} active={presetInfo.id} adjusted={presetInfo.adjusted}
+          screen={clip ? clip.screen : undefined} onPreset={usePreset} />
         <div className="flex flex-wrap items-center gap-2">
           <ScreenColor settings={settings} disabled={!clip && !draft} onChange={addSettings} />
           <PickColorButton picking={picking} canSample={canSample} onPick={togglePicking} />
