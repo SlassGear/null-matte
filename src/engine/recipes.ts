@@ -8,45 +8,121 @@ export interface Preset {
   settings: Settings;
 }
 
+/** The four ways to key, shown first; each has its own sliders. */
+export type Method = "auto" | "unmix" | "chroma" | "alpha";
+
 const unmix: Settings = { ...defaults("#04ed0d"), mode: "unmix" };
+/** 干净 differs from 保真 only by 边缘去色; 70 matched the reference app's grey edges. */
+const CLEAN_DECOLOR = 70;
 
 /**
- * The two flavours of the 自动 card. Only one is shown, chosen by the first-run scenario:
- * "auto" keeps semi-transparency on green and blue screens, "auto-hard" keeps hard chroma edges.
+ * The 自动 method and its three effects. "auto" and "auto-hard" are also what the first-run
+ * scenario picks; "auto-clean" is only chosen by hand.
  */
-export type AutoId = "auto" | "auto-hard";
-export const isAuto = (id: string | undefined): id is AutoId => id === "auto" || id === "auto-hard";
+export type AutoId = "auto" | "auto-clean" | "auto-hard";
+export const isAuto = (id: string | undefined): id is AutoId => id === "auto" || id === "auto-clean" || id === "auto-hard";
 
 export const presets: readonly Preset[] = [
+  { id: "auto", title: "自动 · 保真", detail: "按背景色挑选方式，绿底、蓝底用「半透明 · 保真」。", settings: unmix },
+  { id: "auto-clean", title: "自动 · 干净", detail: "按背景色挑选方式，绿底、蓝底用「半透明 · 干净」。", settings: { ...unmix, decolor: CLEAN_DECOLOR } },
+  { id: "auto-hard", title: "自动 · 硬边", detail: "按背景色挑选方式，绿底、蓝底也用色键，保持硬边。", settings: defaults("#04ed0d") },
   {
-    id: "auto",
-    title: "自动",
-    detail: "按检测到的背景色选方案：绿幕、蓝幕保留半透明，洋红用“洋红 · 保紫”，黄底用“黄幕”，透明底保留原有透明。",
+    id: "unmix", title: "半透明 · 保真",
+    detail: "纱、烟、水花、玻璃、发丝保留半透明，发梢保留原本颜色。",
     settings: unmix,
   },
   {
-    id: "auto-hard",
-    title: "自动 · 硬边",
-    detail: "按检测到的背景色选色键，保持清晰硬边：绿底用“绿幕”，蓝底按背景色做色键，洋红用“洋红 · 保紫”，黄底用“黄幕”，透明底保留原有透明。",
+    id: "unmix-clean", title: "半透明 · 干净",
+    detail: "同样保留半透明，实心物体旁的半透明边缘压成暗灰，放到任何背景上都没有色边；发梢会偏灰。",
+    settings: { ...unmix, decolor: CLEAN_DECOLOR },
+  },
+  {
+    id: "chroma", title: "色键",
+    detail: "硬边，给像素图、序列帧、卡通描边用：只分透明和不透明，轮廓清晰。按背景色套用参数。",
     settings: defaults("#04ed0d"),
   },
   {
-    id: "unmix",
-    title: "保留半透明",
-    detail: "适合插画、特效：纱、烟、水花、玻璃、发丝保留半透明，背景色去得干净，背景亮度不均也能抠匀。跟随检测到的背景色，绿幕、蓝幕效果最好；边缘偏柔，像素风要硬边请用色键卡片。",
-    settings: unmix,
-  },
-  { id: "green", title: "绿幕", detail: "色键，适合像素风、硬边角色和卡通描边：常规绿底，轮廓清晰，保留深色描边。纱、烟这类半透明会变实或被抠掉。", settings: defaults("#04ed0d") },
-  {
-    id: "magenta-protect",
-    title: "洋红 · 保紫",
-    detail: "推荐用于洋红底。缩窄色域，紫色披风、描边不会被误抠。",
+    id: "magenta-protect", title: "色键 · 保紫",
+    detail: "洋红底推荐：缩窄色域，紫色披风、描边不会被误抠。",
     settings: { ...defaults("#e603bb"), hue: 14, sat: 82, value: 66, soft: 12, spill: 40 },
   },
-  { id: "magenta", title: "洋红 · 宽", detail: "色域更宽，抠得更干净，但紫色、粉色部分可能被一起抠掉。", settings: defaults("#e603bb") },
-  { id: "yellow", title: "黄幕", detail: "色键，高亮黄底，轮廓清晰。", settings: defaults("#f4ef00") },
-  { id: "alpha", title: "保留透明", detail: "素材已经是透明底时使用，只保留原有透明度，不做色键。", settings: defaults(null) },
+  { id: "alpha", title: "不去背景", detail: "素材已经是透明底时使用，只保留原有透明度，不做抠图。", settings: defaults(null) },
 ];
+
+/**
+ * Cards of earlier versions, as the ids they were saved under. 绿幕, 黄幕 and 洋红 · 宽 were the
+ * chroma keyer with each colour's defaults, which the 色键 method now picks from the screen.
+ */
+const legacy: Record<string, string> = { green: "chroma", yellow: "chroma", magenta: "chroma" };
+export const canonicalPreset = (id: string) => legacy[id] ?? id;
+
+export const methods: readonly { id: Method; title: string; detail: string }[] = [
+  { id: "auto", title: "自动", detail: "按背景色挑选" },
+  { id: "unmix", title: "半透明", detail: "插画 · 特效" },
+  { id: "chroma", title: "色键", detail: "硬边 · 像素图" },
+  { id: "alpha", title: "不去背景", detail: "已是透明底" },
+];
+
+export interface Effect {
+  /** The preset this effect applies. */
+  id: string;
+  title: string;
+  tag?: string;
+  hint: string;
+}
+
+const autoEffects: Effect[] = [
+  { id: "auto", title: "保真", hint: "绿底、蓝底用半透明：纱、烟、发丝保留半透明，发梢保留原本颜色。" },
+  { id: "auto-clean", title: "干净", hint: "绿底、蓝底用半透明，实心物体旁的半透明边缘压成暗灰，放到任何背景都没有色边；发梢会偏灰。" },
+  { id: "auto-hard", title: "硬边", tag: "像素图", hint: "给像素图用：像素画、序列帧动画、卡通描边只分透明和不透明，轮廓清晰、不发虚，绿底、蓝底也改用色键。插画里的纱、烟、水花、发丝会变实或被抠掉，这类素材请用「保真」或「干净」。" },
+];
+const unmixEffects: Effect[] = [
+  { id: "unmix", title: "保真", hint: "发梢、边缘保留原本颜色，最接近原图。" },
+  { id: "unmix-clean", title: "干净", hint: "实心物体旁的半透明边缘压成暗灰，放到任何背景都没有色边；发梢会偏灰。离主体远的烟、纱保留颜色。" },
+];
+const magentaEffects: Effect[] = [
+  { id: "magenta-protect", title: "保紫", tag: "推荐", hint: "缩窄色域，紫色披风、描边不会被误抠。" },
+  { id: "chroma", title: "宽", hint: "色域更宽，抠得更干净，但紫色、粉色部分可能被一起抠掉。" },
+];
+
+export type ScreenKind = "green" | "blue" | "magenta" | "yellow" | "other";
+
+/** The backdrop family of a detected screen; null when there is none (transparent or mixed). */
+export function screenKind(screen: Screen): ScreenKind | null {
+  const rgb = parseHex(screen);
+  if (!rgb) return null;
+  const [h, s, v] = hueSatVal(rgb);
+  // Same bounds as suggestedScreen, so every detected screen reaches a colour branch.
+  if (s < 0.35 || v * 255 < 60) return "other";
+  return h >= 75 && h < 175 ? "green" : h >= 175 && h < 265 ? "blue" : h >= 265 && h < 345 ? "magenta"
+    : h >= 32 && h < 75 ? "yellow" : "other";
+}
+
+/** Magenta is the only screen where 色键 has two effects. */
+const magentaScreen = (screen: Screen) => screenKind(screen) === "magenta";
+
+/** The effects offered next to a method; empty when the method has only one. */
+export function effectsFor(method: Method | undefined, screen: Screen): Effect[] {
+  if (method === "auto") return autoEffects;
+  if (method === "unmix") return unmixEffects;
+  if (method === "chroma" && magentaScreen(screen)) return magentaEffects;
+  return [];
+}
+
+/** The preset a method starts from; 自动 uses the scenario's flavour. */
+export function methodPreset(method: Method, screen: Screen, auto: AutoId = "auto") {
+  const id = method === "auto" ? auto : method === "chroma" ? (magentaScreen(screen) ? "magenta-protect" : "chroma") : method;
+  return presets.find(p => p.id === id)!;
+}
+
+/** Which method a preset (or, for my presets, its values) belongs to. */
+export function methodOf(id: string | undefined, settings: Settings): Method {
+  if (isAuto(id)) return "auto";
+  if (id === "unmix" || id === "unmix-clean") return "unmix";
+  if (id === "chroma" || id === "magenta-protect") return "chroma";
+  if (id === "alpha") return "alpha";
+  return !settings.enabled ? "alpha" : settings.mode === "unmix" ? "unmix" : "chroma";
+}
 
 const numeric = [...fields, ...alphaFields, ...unmixFields];
 
@@ -65,63 +141,59 @@ export function normalize(candidate: Partial<Settings> | undefined, seed: Settin
 }
 
 export interface AutoChoice {
-  /** The card the automatic choice equals, if any. */
-  preset?: Preset;
+  /** The preset the automatic choice equals. */
+  preset: Preset;
   settings: Settings;
-  /** What was chosen, e.g. "半透明 · 绿幕". */
+  /** What was chosen, e.g. "半透明 · 保真". */
   label: string;
   /** Why, and what to pick instead when it does not suit the clip. */
   reason: string;
 }
 
 /**
- * What the 自动 card uses for a detected screen. Green and blue keep semi-transparency;
- * magenta and yellow keep their chroma presets, because unmixing them would also thin out
- * purple and orange costumes; a transparent source keeps its alpha.
+ * What 自动 uses for a detected screen. Green and blue follow the chosen effect (保真, 干净 or
+ * 硬边); magenta and yellow always use the chroma keyer, because unmixing them would also thin
+ * out purple and orange costumes; a transparent source keeps its alpha.
  */
-export function resolveAuto(screen: Clip["screen"], hard = false): AutoChoice {
+export function resolveAuto(screen: Clip["screen"], auto: AutoId = "auto"): AutoChoice {
   const byId = (id: string) => presets.find(p => p.id === id)!;
   const rgb = parseHex(screen);
   if (!rgb) {
-    return { preset: byId("alpha"), settings: byId("alpha").settings, label: "保留透明",
-      reason: "没有检测到统一的背景色（透明底，或背景不是纯色），只保留原有透明度。要去背景请用「从画面取色」，或选一张背景卡片。" };
+    return { preset: byId("alpha"), settings: byId("alpha").settings, label: "不去背景",
+      reason: "没有检测到统一的背景色（透明底，或背景不是纯色），只保留原有透明度。要去背景请用「从画面取色」，或换一种抠图方式。" };
   }
   const color = asHex(rgb);
-  const [h, s, v] = hueSatVal(rgb);
   const pick = (id: string, label: string, reason: string) =>
-    ({ preset: byId(id), settings: { ...byId(id).settings, color }, label, reason });
-  const see = "纱、烟、发丝会保留半透明。像素风素材想要硬边，可在「怎么选」里把使用场景改成像素风";
-  // Same bounds as suggestedScreen, so every detected screen reaches a colour branch.
-  if (s >= 0.35 && v * 255 >= 60) {
-    if (hard && h >= 75 && h < 175) {
-      return pick("green", "绿幕（色键）", "背景是绿色，按你选的像素风、硬边场景用色键，轮廓清晰。纱、烟要保留半透明时改选「保留半透明」。");
+    ({ preset: byId(id), settings: settingsForPreset(byId(id), color), label, reason });
+  const kind = screenKind(color);
+  if (kind === "green" || kind === "blue") {
+    const where = kind === "green" ? "背景是绿色" : "背景是蓝色";
+    if (auto === "auto-hard") {
+      return pick("chroma", "色键", where + "，按「硬边」用色键：轮廓清晰不发虚，适合像素图；纱、烟会变实或被抠掉。");
     }
-    if (hard && h >= 175 && h < 265) {
-      return { settings: defaults(color), label: "蓝幕（色键）",
-        reason: "背景是蓝色，按你选的像素风、硬边场景用色键，轮廓清晰。纱、烟要保留半透明时改选「保留半透明」。" };
+    if (auto === "auto-clean") {
+      return pick("unmix-clean", "半透明 · 干净", where + "，纱、烟、发丝保留半透明，主体旁的半透明边缘压成暗灰。抠像素图、序列帧请选「硬边」。");
     }
-    if (h >= 75 && h < 175) return pick("unmix", "半透明 · 绿幕", "背景是绿色，" + see + "，或改选「绿幕」。");
-    if (h >= 175 && h < 265) return pick("unmix", "半透明 · 蓝幕", "背景是蓝色，" + see + "。");
-    if (h >= 265 && h < 345) {
-      return pick("magenta-protect", "洋红 · 保紫", "背景是洋红色，用色键并保护紫色，披风、描边不会被误抠。");
-    }
-    if (h >= 32 && h < 75) return pick("yellow", "黄幕", "背景是黄色，用色键，橙色、金色部分不会变半透明。");
+    return pick("unmix", "半透明 · 保真", where + "，纱、烟、发丝保留半透明并保留原本颜色。抠像素图、序列帧请选「硬边」。");
   }
+  if (kind === "magenta") {
+    return pick("magenta-protect", "色键 · 保紫", "背景是洋红色，固定用色键并保护紫色，披风、描边不会被误抠；效果选项只影响绿底、蓝底。");
+  }
+  if (kind === "yellow") return pick("chroma", "色键", "背景是黄色，固定用色键，橙色、金色部分不会变半透明；效果选项只影响绿底、蓝底。");
   // Grey, red or orange backdrops: the plain chroma keyer tuned to that colour.
-  return { settings: defaults(color), label: "色键",
-    reason: "背景不是常见的绿、蓝、洋红或黄色，按当前背景色做色键。" };
+  return pick("chroma", "色键", "背景不是常见的绿、蓝、洋红或黄色，按当前背景色做色键。");
 }
 
 function suggestedSettings(clip: Clip) {
-  const suggested = presets.find(p => p.id === clip.suggested);
-  return suggested && normalize(suggested.settings.enabled && clip.screen ? { ...suggested.settings, color: clip.screen } : suggested.settings, defaults(clip.screen));
+  const suggested = clip.suggested ? presets.find(p => p.id === canonicalPreset(clip.suggested!)) : undefined;
+  return suggested && normalize(settingsForPreset(suggested, clip.screen), defaults(clip.screen));
 }
 
 /** Demos start from their catalog suggestion; anything the user brings starts on 自动. */
 export function initialRecipe(clip: Clip, auto: AutoId = "auto"): Recipe {
   const shared = suggestedSettings(clip);
-  return shared ? { shared, overrides: {}, preset: clip.suggested }
-    : { shared: resolveAuto(clip.screen, auto === "auto-hard").settings, overrides: {}, preset: auto };
+  return shared ? { shared, overrides: {}, preset: canonicalPreset(clip.suggested!) }
+    : { shared: resolveAuto(clip.screen, auto).settings, overrides: {}, preset: auto };
 }
 
 export function sameSettings(a: Settings, b: Settings) {
@@ -171,10 +243,14 @@ export function sameScreen(c: [number, number, number], p: [number, number, numb
 }
 
 export function settingsForPreset(preset: Preset, screen: Screen): Settings {
-  if (isAuto(preset.id)) return screen === undefined ? preset.settings : resolveAuto(screen, preset.id === "auto-hard").settings;
+  if (isAuto(preset.id)) return screen === undefined ? preset.settings : resolveAuto(screen, preset.id).settings;
   const c = parseHex(screen), p = parseHex(preset.settings.color);
-  // Unmixing works on any saturated screen colour, so this card always follows the screen.
-  if (preset.id === "unmix" && c) return { ...preset.settings, color: asHex(c) };
+  // Unmixing works on any saturated screen colour, so these always follow the screen.
+  if ((preset.id === "unmix" || preset.id === "unmix-clean") && c) return { ...preset.settings, color: asHex(c) };
+  // 色键 takes the defaults of the detected colour (what 绿幕, 黄幕 and 洋红 · 宽 used to be).
+  if (preset.id === "chroma" && c) return defaults(asHex(c));
+  // 保紫 is offered on every magenta-family screen (see effectsFor), so it keys that screen too.
+  if (preset.id === "magenta-protect" && c && screenKind(screen) === "magenta") return { ...preset.settings, color: asHex(c) };
   const near = !preset.id.startsWith("custom-") && preset.settings.enabled && c && p && sameScreen(c, p);
   return near ? { ...preset.settings, color: asHex(c) } : preset.settings;
 }
@@ -239,7 +315,7 @@ export function importRecipe(clip: Clip, file: RecipeFile) {
     overrides[index] = normalize(row.settings, shared);
   }
   return {
-    recipe: { shared, overrides, ...(file.preset ? { preset: file.preset } : {}) },
+    recipe: { shared, overrides, ...(file.preset ? { preset: canonicalPreset(file.preset) } : {}) },
     skipped,
     frame: Math.max(0, Math.min(clip.frames.length - 1, file.frame)),
   };
@@ -259,7 +335,7 @@ export function readStoredRecipes(value: unknown): Record<string, Recipe> {
     if (object(row.overrides)) for (const [index, values] of Object.entries(row.overrides)) {
       if (object(values) && /^\d+$/.test(index)) overrides[Number(index)] = normalize(values as Partial<Settings>, shared);
     }
-    result[id] = { shared, overrides, ...(typeof row.preset === "string" ? { preset: row.preset } : {}) };
+    result[id] = { shared, overrides, ...(typeof row.preset === "string" ? { preset: canonicalPreset(row.preset) } : {}) };
   }
   return result;
 }

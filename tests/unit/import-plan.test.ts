@@ -123,11 +123,11 @@ describe("preset state", () => {
     expect(tuned).toMatchObject({ id: "magenta-protect", adjusted: true });
     expect(tuned.base?.black).toBe(0);
   });
-  test("imports keep the generic values, which read as the wide magenta preset", () => {
-    expect(presetState(defaults("#e800bf"), "#e800bf", undefined, []).id).toBe("magenta");
+  test("imports keep the generic values, which read as 色键 · 宽", () => {
+    expect(presetState(defaults("#e800bf"), "#e800bf", undefined, []).id).toBe("chroma");
   });
   test("bright magenta #fe04f9 matches the magenta presets and keeps its own colour", () => {
-    expect(presetState(defaults("#fe04f9"), "#fe04f9", undefined, []).id).toBe("magenta");
+    expect(presetState(defaults("#fe04f9"), "#fe04f9", undefined, []).id).toBe("chroma");
     expect(settingsForPreset(protect, "#fe04f9")).toMatchObject({ color: "#fe04f9", hue: 14 });
   });
   test("other backdrops do not borrow a preset's colour", () => {

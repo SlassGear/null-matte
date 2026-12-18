@@ -130,17 +130,23 @@ function sequence(bytes: Buffer) {
   return { entries, meta: JSON.parse(strFromU8(entries["animation.json"])) as SequenceManifest };
 }
 
+const methodRadio = (page: Page, name: string) =>
+  page.getByRole("radiogroup", { name: "抠图方式" }).getByRole("radio", { name, exact: true });
+const effectRadio = (page: Page, name: string) =>
+  page.getByRole("radiogroup", { name: "效果" }).getByRole("radio", { name, exact: true });
+const keyStatus = (page: Page) => page.getByLabel("当前抠图方式");
+
 test("demo → per-frame recipe → transparent PNG ZIP and animated WebP round-trip", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/");
   await expect(page).toHaveTitle("序列帧抠图工坊");
-  await expect(page.getByRole("region", { name: "素材与示例" }).getByRole("button", { name: /^加载 / })).toHaveCount(2);
+  await expect(page.getByRole("region", { name: "素材与示例" }).getByRole("button", { name: /^加载 / })).toHaveCount(4);
   await page.getByRole("button", { name: loadSlash, exact: true }).click();
   await mediaReady(page.getByLabel("当前帧预览")).toHaveAttribute("width", "704");
   await expect(page.getByLabel("当前帧预览")).toHaveAttribute("height", "576");
   await expect(page.getByText("0 ms / 2333 ms", { exact: true })).toBeVisible();
-  const presetCards = page.getByRole("radiogroup", { name: "背景预设" });
-  await expect(presetCards.getByRole("radio", { name: /洋红 · 保紫/ })).toHaveAttribute("aria-checked", "true");
+  await expect(methodRadio(page, "色键")).toHaveAttribute("aria-checked", "true");
+  await expect(effectRadio(page, "保紫")).toHaveAttribute("aria-checked", "true");
   const panel = page.getByRole("button", { name: "微调" });
   await expect(panel).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("button", { name: "选第 2 帧", exact: true }).click();
@@ -189,7 +195,8 @@ test("demo → per-frame recipe → transparent PNG ZIP and animated WebP round-
   await mediaReady(page.getByLabel("当前帧预览")).toHaveAttribute("width", "704");
   await expect(page.getByLabel("当前帧预览")).toHaveAttribute("height", "576");
   // A transparent re-import: 自动 keeps its alpha.
-  await expect(presetCards.getByRole("radio", { name: /^自动.*保留透明/ })).toHaveAttribute("aria-checked", "true");
+  await expect(methodRadio(page, "自动")).toHaveAttribute("aria-checked", "true");
+  await expect(keyStatus(page)).toContainText("选了「不去背景」");
 
   const zipImport = await importFiles(page, {
     name: "roundtrip.zip", mimeType: "application/zip", buffer: await readFile(zip.path),
@@ -228,7 +235,6 @@ test("桌面面板只随“微调”展开，高级参数默认收起、按组�
   const alphaGroup = sidebar.getByRole("button", { name: "透明度与轮廓" });
   const chromaGroup = sidebar.getByRole("button", { name: "颜色范围与去色边" });
   const black = sidebar.getByRole("slider", { name: "Alpha 黑场" });
-  const cards = page.getByRole("radiogroup", { name: "背景预设" });
   await mediaReady(page.getByLabel("当前帧预览")).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   const wide = (await monitor.boundingBox())!.width;
@@ -255,7 +261,8 @@ test("桌面面板只随“微调”展开，高级参数默认收起、按组�
   await black.press("Home");
   await black.press("ArrowRight");
   await expect(black).toHaveAttribute("aria-valuenow", "1");
-  await expect(cards.getByRole("radio", { name: /洋红 · 保紫.*已调整/ })).toHaveAttribute("aria-checked", "true");
+  await expect(effectRadio(page, "保紫")).toHaveAttribute("aria-checked", "true");
+  await expect(effectRadio(page, "保紫")).toContainText("已调整");
   await expect(alphaGroup.locator('[aria-label="已改动"]')).toBeVisible();
   await chromaGroup.click();
   await expect(black).toHaveCount(0);
@@ -263,20 +270,23 @@ test("桌面面板只随“微调”展开，高级参数默认收起、按组�
   await alphaGroup.click();
   await expect(black).toHaveAttribute("aria-valuenow", "1");
 
-  // Clicking the adjusted card restores the preset; choosing a preset does not open the panel.
+  // Clicking the adjusted effect restores it; choosing an effect does not open the panel.
   await toggle.press("Enter");
   await expect(toggle).toBeFocused();
   await expect(sidebar).toHaveCount(0);
   expect((await monitor.boundingBox())!.width).toBe(wide);
-  await cards.getByRole("radio", { name: /洋红 · 保紫/ }).click();
-  await expect(cards.getByRole("radio", { name: /洋红 · 保紫/ })).not.toContainText("已调整");
-  await cards.getByRole("radio", { name: /洋红 · 宽/ }).click();
-  await expect(cards.getByRole("radio", { name: /洋红 · 宽/ })).toHaveAttribute("aria-checked", "true");
+  await effectRadio(page, "保紫").click();
+  await expect(effectRadio(page, "保紫")).not.toContainText("已调整");
+  await effectRadio(page, "宽").click();
+  await expect(effectRadio(page, "宽")).toHaveAttribute("aria-checked", "true");
+  await expect(methodRadio(page, "色键")).toHaveAttribute("aria-checked", "true");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
 
   await page.getByRole("button", { name: loadWalk, exact: true }).click();
   await mediaReady(page.getByRole("combobox", { name: "选择素材" })).toContainText("正面行走");
-  await expect(cards.getByRole("radio", { name: /^绿幕/ })).toHaveAttribute("aria-checked", "true");
+  // The old 绿幕 card is 色键 on a green screen, which has a single effect.
+  await expect(methodRadio(page, "色键")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("radiogroup", { name: "效果" })).toHaveCount(0);
   await page.reload();
   await mediaReady(page.getByLabel("当前帧预览")).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -322,18 +332,17 @@ test("窄屏取色时释放画布，取到的颜色直接显示在工具栏", as
   await expect(sheet.getByRole("slider", { name: "边缘羽化" })).toBeInViewport();
 });
 
-test("空白页可先选和调节预设，导入后用作整段参数", async ({ page }) => {
+test("空白页可先选和调节抠图方式，导入后用作整段参数", async ({ page }) => {
   await page.goto("/");
   const toggle = page.getByRole("button", { name: "微调" });
   const hue = page.getByRole("slider", { name: "背景容差" });
-  const cards = page.getByRole("radiogroup", { name: "背景预设" });
-  await cards.getByRole("radio", { name: /洋红 · 保紫/ }).click();
-  await expect(cards.getByRole("radio", { name: /洋红 · 保紫/ })).toHaveAttribute("aria-checked", "true");
+  await methodRadio(page, "色键").click();
+  await expect(methodRadio(page, "色键")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("button", { name: "从画面取色" })).toBeDisabled();
   await toggle.click();
-  await expect(hue).toHaveAttribute("aria-valuenow", "14");
+  await expect(hue).toHaveAttribute("aria-valuenow", "27");
   await hue.press("ArrowRight");
-  await expect(hue).toHaveAttribute("aria-valuenow", "15");
+  await expect(hue).toHaveAttribute("aria-valuenow", "28");
   await toggle.click();
 
   const imported = await importFiles(page, {
@@ -343,8 +352,11 @@ test("空白页可先选和调节预设，导入后用作整段参数", async ({
   await expect(imported).toBeHidden();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await toggle.click();
-  await expect(hue).toHaveAttribute("aria-valuenow", "15");
-  await expect(cards.getByRole("radio", { name: /洋红 · 保紫.*已调整/ })).toHaveAttribute("aria-checked", "true");
+  await expect(hue).toHaveAttribute("aria-valuenow", "28");
+  // 色键 on the magenta screen is the wide effect, with the hand-tuned value kept.
+  await expect(methodRadio(page, "色键")).toHaveAttribute("aria-checked", "true");
+  await expect(effectRadio(page, "宽")).toHaveAttribute("aria-checked", "true");
+  await expect(effectRadio(page, "宽")).toContainText("已调整");
 });
 
 test("画面上直接拖动对照线，手柄可用键盘移动，取色仍可用", async ({ page }) => {
@@ -405,8 +417,8 @@ test("H3 输出文件夹：source.json 当作帧清单，其它文件被忽略�
   await expect(page.getByRole("switch", { name: "循环" })).toHaveAttribute("aria-checked", "false");
   await expect(page.getByText("0 ms / 125 ms", { exact: true })).toBeVisible();
   // Imports start on 自动, which keeps chroma with purple protection on a magenta screen.
-  await expect(page.getByRole("radiogroup", { name: "背景预设" }).getByRole("radio", { name: /^自动.*洋红 · 保紫/ }))
-    .toHaveAttribute("aria-checked", "true");
+  await expect(methodRadio(page, "自动")).toHaveAttribute("aria-checked", "true");
+  await expect(keyStatus(page)).toContainText("选了「色键 · 保紫」");
 });
 
 // 16×12 magenta GIF, a 4×4 brown square stepping right; delays 80, 80 and 0 ms (plays as 100 ms), loops forever.
@@ -462,7 +474,7 @@ test("阻断提示写明原因，重新选择后旧提示消失", async ({ page 
 
 test("把文件拖到页面任意位置会打开导入对话框", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: /试用示例/ })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /试用示例/ })).toHaveCount(4);
   const bytes = [...magentaPng(5)];
   await page.evaluate(data => {
     const dt = new DataTransfer();
@@ -479,13 +491,24 @@ test("把文件拖到页面任意位置会打开导入对话框", async ({ page 
   await expect(page.getByText("4 × 4 px", { exact: true })).toBeVisible();
 });
 
-test("空白页的示例按钮直接载入示例，洋红示例使用保紫预设", async ({ page }) => {
+test("空白页的示例按钮直接载入示例，洋红示例使用色键 · 保紫", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "试用示例 B 版骑士 · 右挥斩" }).click();
   await mediaReady(page.getByLabel("当前帧预览")).toHaveAttribute("width", "704");
-  await expect(page.getByText(/已载入示例 · B 版骑士 · 右挥斩 · 预设「洋红 · 保紫」/)).toBeVisible();
-  await expect(page.getByRole("radiogroup", { name: "背景预设" }).getByRole("radio", { name: /洋红 · 保紫/ }))
-    .toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText(/已载入示例 · B 版骑士 · 右挥斩 · 「色键 · 保紫」/)).toBeVisible();
+  await expect(effectRadio(page, "保紫")).toHaveAttribute("aria-checked", "true");
+});
+
+test("示例按用途分组，插画示例用自动 · 保真保留半透明", async ({ page }) => {
+  await page.goto("/");
+  const library = page.getByRole("region", { name: "素材与示例" });
+  await expect(library.getByRole("group", { name: "像素图 · 硬边" }).getByRole("button")).toHaveCount(2);
+  await expect(library.getByRole("group", { name: "插画特效 · 半透明" }).getByRole("button")).toHaveCount(2);
+  await library.getByRole("button", { name: "加载 白纱少女 · 纱与烟", exact: true }).click();
+  await mediaReady(page.getByLabel("当前帧预览")).toHaveAttribute("width", "1254");
+  await expect(methodRadio(page, "自动")).toHaveAttribute("aria-checked", "true");
+  await expect(effectRadio(page, "保真")).toHaveAttribute("aria-checked", "true");
+  await expect(keyStatus(page)).toContainText("选了「半透明 · 保真」");
 });
 
 interface HostWindow extends Window { hostSent?: unknown[]; hostDeliver?: (message: unknown) => void }
@@ -571,14 +594,15 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1024, height: 768
     await page.goto("/");
     const imported = await importFiles(page, { name: "smoke.png", mimeType: "image/png", buffer: smokePng() });
     await expect(imported).toBeHidden();
-    const cards = page.getByRole("radiogroup", { name: "背景预设" });
-    await expect(cards.getByRole("radio", { name: /^自动.*半透明 · 绿幕/ })).toHaveAttribute("aria-checked", "true");
-    await expect(cards.getByRole("radio", { name: /^自动/ })).toBeInViewport();
+    await expect(methodRadio(page, "自动")).toHaveAttribute("aria-checked", "true");
+    await expect(effectRadio(page, "保真")).toHaveAttribute("aria-checked", "true");
+    await expect(effectRadio(page, "硬边")).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
 
     const sidebar = page.getByRole("complementary", { name: "微调" });
     await page.getByRole("button", { name: "微调" }).click();
-    await expect(sidebar.getByText("自动：半透明 · 绿幕")).toBeVisible();
+    await expect(keyStatus(page)).toContainText("自动 · 保真：选了「半透明 · 保真」");
+    await expect(sidebar.getByRole("heading", { name: "微调 · 半透明" })).toBeVisible();
     await expect(sidebar.getByRole("slider")).toHaveCount(2);
     await expect(sidebar.getByRole("slider", { name: "背景容差" })).toHaveAttribute("aria-valuenow", "2.5");
     const erosion = sidebar.getByRole("slider", { name: "边缘腐蚀" });
@@ -596,7 +620,7 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1024, height: 768
     await erosion.press("ArrowRight");
     await erosion.press("ArrowRight");
     await expect(erosion).toHaveAttribute("aria-valuenow", "2");
-    await expect(cards.getByRole("radio", { name: /^自动.*已调整/ })).toHaveAttribute("aria-checked", "true");
+    await expect(effectRadio(page, "保真")).toContainText("已调整");
     // Erosion replaces the signed edge slider instead of showing the same value twice.
     await sidebar.getByRole("button", { name: "透明度与轮廓" }).click();
     await expect(sidebar.getByRole("slider", { name: "边缘扩张" })).toHaveCount(0);
@@ -606,45 +630,92 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1024, height: 768
   });
 }
 
-test("切换卡片时参数随方式变化，配方记住保留半透明和调整", async ({ page }) => {
+test("切换抠图方式时参数随方式变化，配方记住半透明和调整", async ({ page }) => {
   await page.goto("/");
   await expect(await importFiles(page, { name: "smoke.png", mimeType: "image/png", buffer: smokePng() })).toBeHidden();
-  const cards = page.getByRole("radiogroup", { name: "背景预设" });
   const sidebar = page.getByRole("complementary", { name: "微调" });
   await page.getByRole("button", { name: "微调" }).click();
 
-  await cards.getByRole("radio", { name: /^绿幕/ }).click();
-  await expect(cards.getByRole("radio", { name: /^自动/ })).toHaveAttribute("aria-checked", "false");
-  await expect(sidebar.getByText(/^自动：/)).toHaveCount(0);
+  await methodRadio(page, "色键").click();
+  await expect(methodRadio(page, "自动")).toHaveAttribute("aria-checked", "false");
+  await expect(keyStatus(page)).toContainText("色键：硬边，给像素图");
   await expect(sidebar.getByRole("slider", { name: "过渡柔度" })).toBeVisible();
   await expect(sidebar.getByRole("slider", { name: "边缘腐蚀" })).toHaveCount(0);
 
-  await cards.getByRole("radio", { name: /^保留半透明/ }).click();
-  await expect(cards.getByRole("radio", { name: /^保留半透明/ })).toHaveAttribute("aria-checked", "true");
+  await methodRadio(page, "半透明").click();
+  await expect(effectRadio(page, "保真")).toHaveAttribute("aria-checked", "true");
   const tolerance = sidebar.getByRole("slider", { name: "背景容差" });
   await tolerance.press("ArrowRight");
   await expect(tolerance).toHaveAttribute("aria-valuenow", "3");
-  await sidebar.getByRole("button", { name: "颜色范围与去色边" }).click();
-  for (const name of ["实心阈值", "溢色平衡", "渐变幕布"]) await expect(sidebar.getByRole("slider", { name })).toBeVisible();
+  await sidebar.getByRole("button", { name: "颜色与边缘" }).click();
+  for (const name of ["边缘去色", "实心阈值", "溢色平衡", "渐变幕布"]) await expect(sidebar.getByRole("slider", { name })).toBeVisible();
+  await expect(sidebar.getByRole("slider", { name: "边缘去色" })).toHaveAttribute("aria-valuenow", "0");
   await expect(sidebar.getByRole("slider", { name: "最低饱和度" })).toHaveCount(0);
+  // Picking the active method again keeps its tuning.
+  await methodRadio(page, "半透明").click();
+  await expect(tolerance).toHaveAttribute("aria-valuenow", "3");
 
   const out = page.waitForEvent("download");
   await page.getByRole("button", { name: "更多" }).click();
   await page.getByRole("menuitem", { name: "导出配方" }).click();
   const data = JSON.parse(await readFile((await (await out).path())!, "utf8"));
-  expect(data).toMatchObject({ preset: "unmix", settings: { mode: "unmix", tolerance: 3, balance: 30, screenRadius: 24 } });
+  expect(data).toMatchObject({ preset: "unmix", settings: { mode: "unmix", tolerance: 3, balance: 30, screenRadius: 24, decolor: 0 } });
 
-  await cards.getByRole("radio", { name: /^绿幕/ }).click();
+  await methodRadio(page, "色键").click();
   await expect(sidebar.getByRole("slider", { name: "过渡柔度" })).toBeVisible();
   await page.getByRole("button", { name: "微调" }).click();
   await expect(sidebar).toHaveCount(0);
   await expect(await importFiles(page, {
     name: "smoke.recipe.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)),
   })).toBeHidden();
-  await expect(cards.getByRole("radio", { name: /^保留半透明.*已调整/ })).toHaveAttribute("aria-checked", "true");
+  await expect(methodRadio(page, "半透明")).toHaveAttribute("aria-checked", "true");
+  await expect(effectRadio(page, "保真")).toContainText("已调整");
   await page.getByRole("button", { name: "微调" }).click();
   await expect(sidebar.getByRole("slider", { name: "背景容差" })).toHaveAttribute("aria-valuenow", "3");
   await expect(sidebar.getByRole("slider", { name: "边缘腐蚀" })).toBeVisible();
+});
+
+// 64×32 green screen: an opaque blue block with a 3 px half-covered blue fringe on its right.
+function fringePng() {
+  const width = 64, height = 32, data = new Uint8Array(width * height * 4);
+  const blue = [60, 110, 230], screen = [18, 200, 28];
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const a = x >= 4 && x < 16 && y >= 4 && y < 28 ? 1 : x >= 16 && x < 19 && y >= 4 && y < 28 ? 0.5 : 0;
+    data.set([...screen.map((v, c) => Math.round(a * blue[c] + (1 - a) * v)), 255], (y * width + x) * 4);
+  }
+  return Buffer.from(encode({ width, height, channels: 4, data }));
+}
+
+test("干净把主体旁的半透明边缘压成灰色，我的预设保存方式和参数", async ({ page }) => {
+  await page.goto("/");
+  await expect(await importFiles(page, { name: "fringe.png", mimeType: "image/png", buffer: fringePng() })).toBeHidden();
+  const spread = (p: number[]) => Math.max(...p.slice(0, 3)) - Math.min(...p.slice(0, 3));
+  const faithful = pixel(await firstFrame(page), 17, 16);
+
+  await effectRadio(page, "干净").click();
+  await expect(methodRadio(page, "自动")).toHaveAttribute("aria-checked", "true");
+  await expect(keyStatus(page)).toContainText("选了「半透明 · 干净」");
+  const clean = pixel(await firstFrame(page), 17, 16);
+  expect(clean[3]).toBe(faithful[3]);
+  expect(spread(clean)).toBeLessThan(spread(faithful) * 0.6);
+  await page.getByRole("button", { name: "微调" }).click();
+  const sidebar = page.getByRole("complementary", { name: "微调" });
+  await sidebar.getByRole("button", { name: "颜色与边缘" }).click();
+  await expect(sidebar.getByRole("slider", { name: "边缘去色" })).toHaveAttribute("aria-valuenow", "70");
+
+  await page.getByRole("button", { name: "我的预设" }).click();
+  await page.getByRole("menuitem", { name: "把当前设置存为预设…" }).click();
+  const dialog = page.getByRole("dialog", { name: "保存为我的预设" });
+  await dialog.getByRole("textbox", { name: "预设名称" }).fill("干净边");
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(keyStatus(page)).toContainText("我的预设 · 干净边");
+  await expect(methodRadio(page, "半透明")).toHaveAttribute("aria-checked", "true");
+
+  await methodRadio(page, "色键").click();
+  await page.getByRole("button", { name: "我的预设" }).click();
+  await page.getByRole("menuitem", { name: /干净边/ }).click();
+  await expect(methodRadio(page, "半透明")).toHaveAttribute("aria-checked", "true");
+  await expect(sidebar.getByRole("slider", { name: "边缘去色" })).toHaveAttribute("aria-valuenow", "70");
 });
 
 test("第一次打开问使用场景，按场景推荐自动方式，之后不再问", { tag: "@first-run" }, async ({ page }) => {
@@ -661,24 +732,24 @@ test("第一次打开问使用场景，按场景推荐自动方式，之后不�
   await expect(wizard).toBeHidden();
 
   await expect(await importFiles(page, { name: "smoke.png", mimeType: "image/png", buffer: smokePng() })).toBeHidden();
-  const cards = page.getByRole("radiogroup", { name: "背景预设" });
-  await expect(cards.getByRole("radio", { name: /^自动/ })).toHaveCount(1);
-  await expect(cards.getByRole("radio", { name: /^自动 · 硬边.*绿幕（色键）/ })).toHaveAttribute("aria-checked", "true");
+  await expect(methodRadio(page, "自动")).toHaveAttribute("aria-checked", "true");
+  await expect(effectRadio(page, "硬边")).toHaveAttribute("aria-checked", "true");
+  await expect(keyStatus(page)).toContainText("选了「色键」");
   const sidebar = page.getByRole("complementary", { name: "微调" });
   await page.getByRole("button", { name: "微调" }).click();
   await expect(sidebar.getByRole("slider", { name: "过渡柔度" })).toBeVisible();
   await page.getByRole("button", { name: "微调" }).click();
 
-  // The guide explains each card and changes the scenario; an untouched clip follows it.
+  // The guide explains each method and changes the scenario; an untouched clip follows it.
   await page.getByRole("button", { name: "怎么选" }).click();
   const guide = page.getByRole("dialog", { name: "抠图方式怎么选" });
-  await expect(guide.getByText("插画、特效：纱、烟、水花、玻璃、发丝要透出背景。")).toBeVisible();
+  await expect(guide.getByText("纱、烟、水花、玻璃、发丝保留半透明，背景亮度不均也能抠匀。")).toBeVisible();
   await expect(guide.getByRole("radio", { name: /像素风/ })).toHaveAttribute("aria-checked", "true");
   await guide.getByRole("radio", { name: /插画、特效/ }).click();
   await page.keyboard.press("Escape");
   await expect(guide).toBeHidden();
-  await expect(cards.getByRole("radio", { name: /^自动.*半透明 · 绿幕/ })).toHaveAttribute("aria-checked", "true");
-  await expect(cards.getByRole("radio", { name: /^自动/ })).toHaveCount(1);
+  await expect(effectRadio(page, "保真")).toHaveAttribute("aria-checked", "true");
+  await expect(keyStatus(page)).toContainText("选了「半透明 · 保真」");
 
   await page.reload();
   await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
@@ -708,13 +779,13 @@ test("跳过向导也不再问；Studio 和示例链接直接打开，不弹向�
 
 test("先选了自动再改使用场景，载入后用新场景的自动", async ({ page }) => {
   await page.goto("/");
-  const cards = page.getByRole("radiogroup", { name: "背景预设" });
-  await cards.getByRole("radio", { name: /^自动/ }).click();
+  await methodRadio(page, "自动").click();
   await page.getByRole("button", { name: "怎么选" }).click();
   await page.getByRole("dialog", { name: "抠图方式怎么选" }).getByRole("radio", { name: /像素风/ }).click();
   await page.keyboard.press("Escape");
-  await expect(cards.getByRole("radio", { name: /^自动 · 硬边/ })).toHaveAttribute("aria-checked", "true");
+  await expect(effectRadio(page, "硬边")).toHaveAttribute("aria-checked", "true");
   await expect(await importFiles(page, { name: "smoke.png", mimeType: "image/png", buffer: smokePng() })).toBeHidden();
-  await expect(cards.getByRole("radio", { name: /^自动/ })).toHaveCount(1);
-  await expect(cards.getByRole("radio", { name: /^自动 · 硬边.*绿幕（色键）/ })).toHaveAttribute("aria-checked", "true");
+  await expect(methodRadio(page, "自动")).toHaveAttribute("aria-checked", "true");
+  await expect(effectRadio(page, "硬边")).toHaveAttribute("aria-checked", "true");
+  await expect(keyStatus(page)).toContainText("选了「色键」");
 });

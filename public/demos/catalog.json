@@ -347,14 +347,15 @@
           "sourceFrame": 56,
           "durationMs": 41
         }
-      ]
+      ],
+      "group": "pixel"
     },
     {
       "id": "gate-knight-b-walk-native",
       "title": "B 版骑士 · 正面行走",
       "detail": "最终行走循环对应的绿底原尺寸选段。保留 26 帧及首尾时序，不做像素化。",
       "screen": "#01f700",
-      "suggested": "green",
+      "suggested": "chroma",
       "width": 768,
       "height": 768,
       "loop": true,
@@ -515,6 +516,47 @@
           "hash": "2d806e85242d1772f887db6799371e4e16e9b576688f563e881f7c817ec03157",
           "sourceFrame": 27,
           "durationMs": 41
+        }
+      ],
+      "group": "pixel"
+    },
+    {
+      "id": "illustration-veil-girl",
+      "title": "白纱少女 · 纱与烟",
+      "detail": "插画特效：白纱、烟雾和水花在绿幕上，用来对比半透明抠图保留的纱和烟。自制样图，1 帧。",
+      "screen": "#02c133",
+      "suggested": "auto",
+      "group": "illustration",
+      "width": 1254,
+      "height": 1254,
+      "loop": false,
+      "poster": "illustration-veil-girl/poster.webp",
+      "frames": [
+        {
+          "path": "illustration-veil-girl/001.png",
+          "hash": "f8b7f5a9b55158090dc9b7dc52db7d430e32387de13180d4db19491143d168e5",
+          "sourceFrame": 1,
+          "durationMs": 1000
+        }
+      ]
+    },
+    {
+      "id": "illustration-teapot-splash",
+      "title": "茶壶 · 水花",
+      "detail": "插画特效：飞溅的水花和实心的金色茶壶，用来对比水花保留半透明、金色部分保持实心。自制样图，1 帧。",
+      "screen": "#02ba2f",
+      "suggested": "auto",
+      "group": "illustration",
+      "width": 1254,
+      "height": 1254,
+      "loop": false,
+      "poster": "illustration-teapot-splash/poster.webp",
+      "frames": [
+        {
+          "path": "illustration-teapot-splash/001.png",
+          "hash": "b7d944431247c5f4dd0999ad04ed19c6c803ac397a01b0ec849a1fc099899101",
+          "sourceFrame": 1,
+          "durationMs": 1000
         }
       ]
     }

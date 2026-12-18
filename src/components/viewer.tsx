@@ -210,7 +210,7 @@ export function Viewer(props: ViewerProps) {
           <div className="max-w-md space-y-4 text-center text-sm">
             <div className="space-y-1">
               <p className="font-medium">导入绿幕或洋红底的图片、序列帧</p>
-              <p className="text-xs text-muted-foreground">选好背景预设，左右拖动对照线检查边缘，然后导出透明 PNG 或 WebP。</p>
+              <p className="text-xs text-muted-foreground">选好抠图方式，左右拖动对照线检查边缘，然后导出透明 PNG 或 WebP。</p>
             </div>
             <Button onClick={props.onOpen}><Upload />导入素材</Button>
             <p className="text-xs text-muted-foreground">也可以把文件或整个文件夹拖进页面。</p>

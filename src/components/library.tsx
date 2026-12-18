@@ -21,6 +21,11 @@ interface LibraryProps {
   onSeek(index: number): void;
 }
 
+const demoGroups = [
+  { id: "pixel", title: "像素图 · 硬边" },
+  { id: "illustration", title: "插画特效 · 半透明" },
+] as const;
+
 export function Library(props: LibraryProps) {
   const { clip, playing, frame } = props;
   const [thumbs, setThumbs] = useState<{ id: string; urls: string[] }>();
@@ -71,18 +76,25 @@ export function Library(props: LibraryProps) {
       <div className="space-y-2 border-t pt-3">
         <h3 className="text-sm font-medium">加载示例</h3>
         {props.demoError && <p className="text-xs text-muted-foreground">{props.demoError}</p>}
-        {props.demos.map(demo => <button key={demo.id} type="button" disabled={props.busy}
-          onClick={() => props.onDemo(demo)} aria-label={`加载 ${demo.title}`} title={demo.detail}
-          className="flex w-full items-center gap-3 rounded-md border p-2 text-left hover:bg-accent focus-visible:outline-2 disabled:opacity-50">
-          <img src={demoUrl(demo.poster)} alt="" width={48} height={36}
-            className="h-9 w-12 shrink-0 rounded-sm bg-muted object-contain" />
-          <div className="min-w-0">
-            <div className="text-xs font-medium">{demo.title}</div>
-            <div className="mt-0.5 flex items-center gap-1 text-[10px] tabular-nums text-muted-foreground">
-              <Film className="size-3" />{demo.frames.length} 帧 · {demo.width}×{demo.height}
-            </div>
-          </div>
-        </button>)}
+        {demoGroups.map(group => {
+          // Anything not marked as an illustration is listed with the pixel examples.
+          const list = props.demos.filter(d => (d.group === "illustration" ? "illustration" : "pixel") === group.id);
+          return list.length > 0 && <div key={group.id} role="group" aria-label={group.title} className="space-y-2">
+            <p className="text-[11px] text-muted-foreground">{group.title}</p>
+            {list.map(demo => <button key={demo.id} type="button" disabled={props.busy}
+              onClick={() => props.onDemo(demo)} aria-label={`加载 ${demo.title}`} title={demo.detail}
+              className="flex w-full items-center gap-3 rounded-md border p-2 text-left hover:bg-accent focus-visible:outline-2 disabled:opacity-50">
+              <img src={demoUrl(demo.poster)} alt="" width={48} height={36}
+                className="h-9 w-12 shrink-0 rounded-sm bg-muted object-contain" />
+              <div className="min-w-0">
+                <div className="text-xs font-medium">{demo.title}</div>
+                <div className="mt-0.5 flex items-center gap-1 text-[10px] tabular-nums text-muted-foreground">
+                  <Film className="size-3" />{demo.frames.length} 帧 · {demo.width}×{demo.height}
+                </div>
+              </div>
+            </button>)}
+          </div>;
+        })}
       </div>
     </section>
   );

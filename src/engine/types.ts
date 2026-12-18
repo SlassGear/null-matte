@@ -24,6 +24,8 @@ export interface Settings {
   balance: number;
   /** Unmix only, px: reach of the per-pixel screen estimate; 0 uses the key colour everywhere. */
   screenRadius: number;
+  /** Unmix only, 0–100: see-through edges next to solid pixels turn dark grey (the 干净 effect). */
+  decolor: number;
 }
 
 export interface Raster {
