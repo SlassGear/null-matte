@@ -36,7 +36,7 @@ const PINNED: [string, Settings, [number, number, number], string][] = [
     "928db2ff4af6f180e7162dd07e95f7ef919a1f24e9b1d7bb86a56cdbd686467a"],
   ["magenta protect", { ...preset("magenta-protect") }, [230, 3, 187], 
     "51e0805ca84e73c903345191c16d7e2f0e50a369879c16a291a6a9d874f0ce10"],
-  ["magenta wide, grow and feather", { ...preset("magenta"), grow: -2, feather: 1 }, [230, 3, 187], 
+  ["magenta wide (色键 · 宽), grow and feather", { ...defaults("#e603bb"), grow: -2, feather: 1 }, [230, 3, 187], 
     "08f604dc4d91148084e7562bbb7e7a6adee7ca5603bacc327a27da44b35075a2"],
   ["green levels and dilation", { ...defaults("#04ed0d"), black: 10, white: 90, gamma: 1.4, grow: 2 }, [4, 237, 13], 
     "d369a7acdb6c6970a40a20fe9364fee77ab00bfc24aacba5767b7d617a548c9b"],

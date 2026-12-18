@@ -11,6 +11,8 @@ export interface Demo {
   height: number;
   loop: boolean;
   poster: string;
+  /** List heading: pixel art keyed with hard edges, or illustrations that keep semi-transparency. */
+  group?: "pixel" | "illustration";
   frames: { path: string; hash: string; durationMs: number; sourceFrame: number }[];
 }
 

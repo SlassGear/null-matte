@@ -24,6 +24,7 @@ export const unmixFields = [
   { key:'solid', name:'實心閾值', min:0,max:30,step:1, unit:'%', hint:'接近不透明的像素直接算作不透明。' },
   { key:'balance', name:'溢色平衡', min:0,max:100,step:1, unit:'%', hint:'半透明像素裡殘留的幕布色壓成中性灰。' },
   { key:'screenRadius', name:'漸變幕布', min:0,max:64,step:1, unit:'px', hint:'按局部幕布色摳不均勻的背景；0 只用單一顏色。' },
+  { key:'decolor', name:'邊緣去色', min:0,max:100,step:1, unit:'%', hint:'實心物體旁半透明邊緣的顏色壓成暗灰，放到任何背景都沒有色邊。' },
 ];
 export const quick = {
   magenta: {color:'#e802bd',hue:24,sat:66,value:44},
@@ -65,7 +66,7 @@ export function defaults(screen) {
   }
   return {...quick[family],color:rgb?asHex(rgb):'#00aa3d', enabled:Boolean(rgb), mode:'chroma',
           soft:16,unmix:72,spill:66,black:0,white:100,gamma:1,grow:0,feather:0,
-          tolerance:2.5,solid:0,balance:30,screenRadius:24};
+          tolerance:2.5,solid:0,balance:30,screenRadius:24,decolor:0};
 }
 export function estimateBorder(image) {
   const {width:w,height:h,data}=image;

@@ -4,14 +4,14 @@ import { flushSync } from "react-dom";
 import { Library } from "@/components/library";
 import { autoFor, FirstRunWizard, ModeGuide, scenarios, type Scenario } from "@/components/mode-guide";
 import { ExportDialog, ImportDialog, WorkProgress, type Activity } from "@/components/media-dialogs";
-import { EstimateButton, PickColorButton, PresetCards, ScreenColor, SettingsPanel, type AdvancedGroup, type SettingsPanelProps } from "@/components/settings-panel";
+import { EffectPicker, EstimateButton, KeyStatus, MethodPicker, MyPresets, PickColorButton, ScreenColor, SettingsPanel, type AdvancedGroup, type KeyChoice, type SettingsPanelProps } from "@/components/settings-panel";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Viewer, type PreviewView } from "@/components/viewer";
 import { asHex, defaults, estimateBorder } from "@/engine/key.js";
 import { pickedFrom, planImport, type ImportPlan, type Picked } from "@/engine/import-plan";
-import { exportRecipe, importRecipe, initialRecipe, isAuto, normalize, presets, readStoredPresets, readStoredRecipes, resolveAuto, sameSettings, presetState, settingsForPreset, untouched, type Preset } from "@/engine/recipes";
+import { canonicalPreset, exportRecipe, importRecipe, initialRecipe, isAuto, methodOf, methodPreset, normalize, presets, readStoredPresets, readStoredRecipes, resolveAuto, sameSettings, presetState, settingsForPreset, untouched, type Method, type Preset } from "@/engine/recipes";
 import { offsets } from "@/engine/timeline";
 import type { Clip, Recipe, Scale, Settings } from "@/engine/types";
 import type { ExportKind, FramePreview, PreviewRequest } from "@/engine/worker-protocol";
@@ -242,8 +242,8 @@ export default function App() {
         return { ...prior, recipes };
       });
       selectClip(next, frame);
-      const suggested = presets.find(p => p.id === demo.suggested);
-      setNotice(`已载入示例 · ${demo.title}${suggested ? ` · 预设「${suggested.title}」` : ""}`);
+      const suggested = presets.find(p => p.id === canonicalPreset(demo.suggested));
+      setNotice(`已载入示例 · ${demo.title}${suggested ? ` · 「${suggested.title}」` : ""}`);
       history.replaceState(null, "", "#demo=" + encodeURIComponent(demo.id) + "&frame=" + (frame + 1));
     } catch (reason) {
       if (task.current === active) setError(errorText(reason));
@@ -400,7 +400,7 @@ export default function App() {
     if (!clip) {
       setRecipeState(prior => ({ ...prior, draft: null }));
       setAdvancedGroup("");
-      setNotice("已清除待用预设。");
+      setNotice("已清除待用的抠图方式。");
       return;
     }
     if (recipe?.overrides[index]) pin();
@@ -409,19 +409,28 @@ export default function App() {
       mutateRecipe(prior => ({ ...prior, shared: initial.shared, preset: initial.preset }));
     }
   }
-  function usePreset(preset: Preset) {
+  function applyPreset(preset: Preset) {
     setPicking(false);
     if (clip) {
       const values = settingsForPreset(preset, clip.screen);
       mutateRecipe(prior => prior.overrides[index]
         ? { ...prior, overrides: { ...prior.overrides, [index]: values } }
         : { ...prior, shared: values, preset: preset.id });
-      const chosen = isAuto(preset.id) ? `（${resolveAuto(clip.screen, preset.id === "auto-hard").label}）` : "";
-      setNotice(`已使用预设 · ${preset.title}${chosen}${recipe?.overrides[index] ? "（仅当前帧）" : ""}`);
+      const chosen = isAuto(preset.id) ? `（${resolveAuto(clip.screen, preset.id).label}）` : "";
+      setNotice(`已使用 · ${preset.title}${chosen}${recipe?.overrides[index] ? "（仅当前帧）" : ""}`);
     } else {
       setRecipeState(prior => ({ ...prior, draft: { preset, changes: {} } }));
       setNotice(`已预选 · ${preset.title}，载入素材后应用。`);
     }
+  }
+  /**
+   * A method starts from its first effect. Picking the active method again keeps the tuning;
+   * the effect buttons (and 还原) are where tuning is undone. Values that only look like the
+   * method (my presets, recipes without a preset) are replaced by its defaults.
+   */
+  function applyMethod(method: Method) {
+    if (choice?.method === method && presets.some(p => p.id === choice.preset)) return;
+    applyPreset(methodPreset(method, clip ? clip.screen : undefined, autoId));
   }
   function chooseScenario(next: Scenario) {
     const nextAuto = autoFor(next);
@@ -433,11 +442,13 @@ export default function App() {
         const recipes = { ...prior.recipes };
         for (const c of clips) {
           const r = recipes[c.id], from = presets.find(p => p.id === r?.preset);
-          if (!r || !from || !isAuto(from.id) || Object.keys(r.overrides).length ||
+          // Demos keep their catalog suggestion; the illustration ones exist to show 保真.
+          if (!r || !from || c.suggested || (from.id !== "auto" && from.id !== "auto-hard") || Object.keys(r.overrides).length ||
               !sameSettings(r.shared, settingsForPreset(from, c.screen))) continue;
           recipes[c.id] = { ...r, shared: settingsForPreset(card, c.screen), preset: nextAuto };
         }
-        const draft = prior.draft && isAuto(prior.draft.preset.id) ? { ...prior.draft, preset: card } : prior.draft;
+        const draft = prior.draft && (prior.draft.preset.id === "auto" || prior.draft.preset.id === "auto-hard")
+          ? { ...prior.draft, preset: card } : prior.draft;
         return { recipes, draft };
       });
     }
@@ -632,23 +643,28 @@ export default function App() {
   const presetInfo = clip || draft
     ? presetState(settings, clip ? clip.screen : undefined, clip ? recipe?.preset : draft?.preset.id, custom)
     : { id: undefined, adjusted: false, base: undefined };
+  const choice: KeyChoice | undefined = presetInfo.id || clip || draft
+    ? { method: methodOf(presetInfo.id, settings), preset: presetInfo.id, adjusted: presetInfo.adjusted }
+    : undefined;
+  const screen = clip ? clip.screen : undefined;
+  const autoPick = clip && choice?.method === "auto" && isAuto(presetInfo.id) ? resolveAuto(clip.screen, presetInfo.id) : undefined;
   const estimate = () => { if (preview && ready) sample(estimateBorder(preview.raw)); };
   const settingProps: SettingsPanelProps = {
     settings, base: presetInfo.adjusted ? presetInfo.base : undefined,
     // 自动 picks its sliders from the screen colour, so they wait for a clip.
     disabled: !clip && (!draft || isAuto(draft.preset.id)), hasClip: !!clip, pinned,
     pendingTitle: draft?.preset.title, pendingAuto: !clip && isAuto(draft?.preset.id),
-    auto: clip && isAuto(presetInfo.id)
-      ? { ...resolveAuto(clip.screen, presetInfo.id === "auto-hard"), title: presets.find(p => p.id === presetInfo.id)!.title }
-      : undefined,
     advancedGroup, onAdvancedChange: setAdvancedGroup, alphaTrigger,
     onChange: addSettings,
-    onSavePreset: name => {
-      setCustom(values => [...values.filter(v => v.title !== name),
-        { id: "custom-" + Date.now(), title: name, settings: { ...settings }, detail: "我保存的预设。" }]);
-      setNotice(`已保存预设 · ${name}`);
-    },
     onPin: pin, onReset: reset,
+  };
+  const savePreset = (name: string) => {
+    const id = "custom-" + Date.now();
+    setCustom(values => [...values.filter(v => v.title !== name),
+      { id, title: name, settings: { ...settings }, detail: "我保存的预设。" }]);
+    // The values now equal the saved preset, so it is what the toolbar shows.
+    if (clip) mutateRecipe(prior => prior.overrides[index] ? prior : { ...prior, preset: id });
+    setNotice(`已保存预设 · ${name}`);
   };
   const showProgress = activity &&
     (!importOpen || activity.kind !== "import") && (!exportOpen || activity.kind !== "export");
@@ -694,17 +710,18 @@ export default function App() {
         <p className="rounded-md border border-destructive/30 p-2 text-sm text-destructive" role="alert">{error}</p>
       </div>}
       <div role="group" aria-label="抠图工具" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2">
-        <div className="flex max-w-full items-center gap-1.5">
-          <PresetCards custom={custom} active={presetInfo.id} adjusted={presetInfo.adjusted}
-            screen={clip ? clip.screen : undefined} auto={autoId} onPreset={usePreset} />
-          <Button size="sm" variant="ghost" className="shrink-0" onClick={() => setGuideOpen(true)}>
-            <CircleHelp />怎么选
-          </Button>
-        </div>
+        <MethodPicker choice={choice} compact={!desktop} onMethod={applyMethod} />
+        <EffectPicker choice={choice} screen={screen} compact={!desktop} onEffect={applyPreset} />
         <div className="flex flex-wrap items-center gap-2">
           <ScreenColor settings={settings} disabled={!clip && !draft} onChange={addSettings} />
           <PickColorButton picking={picking} canSample={canSample} onPick={togglePicking} />
           <EstimateButton canSample={canSample} onEstimate={estimate} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
+          <MyPresets custom={custom} active={presetInfo.id} disabled={!clip && !draft} onPreset={applyPreset} onSave={savePreset} />
+          <Button size="sm" variant="ghost" className="shrink-0" onClick={() => setGuideOpen(true)}>
+            <CircleHelp />怎么选
+          </Button>
           {desktop ? (
             <Button ref={panelToggle} size="sm" variant={panelOpen ? "secondary" : "outline"}
               aria-expanded={panelOpen} aria-controls={panelOpen ? settingsPanelId : undefined}
@@ -724,6 +741,9 @@ export default function App() {
           </Sheet>}
         </div>
       </div>
+      <p aria-label="当前抠图方式" className="border-b bg-muted/60 px-4 py-1.5 text-xs text-muted-foreground">
+        <KeyStatus choice={choice} screen={screen} custom={custom} auto={autoPick} />
+      </p>
       <div className={panelOpen
         ? "grid grid-cols-1 lg:grid-cols-[278px_200px_minmax(0,1fr)] xl:grid-cols-[288px_224px_minmax(0,1fr)]"
         : "grid grid-cols-1 lg:grid-cols-[200px_minmax(0,1fr)] xl:grid-cols-[224px_minmax(0,1fr)]"}>

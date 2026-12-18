@@ -9,6 +9,9 @@ import { clip } from './planes.js';
 
 const SURE_PURITY = .85, SURE_LEVEL = .25, TRUST = .05;
 const OPAQUE = .98, PRIOR_DISTANCE = 10, PRIOR_RESIDUAL = .08;
+// 边缘去色 reaches this far from opaque pixels (fading out over DECOLOR_FADE more), so smoke and
+// veils away from the subject keep their colour; DECOLOR_DARKEN dims the grey like a dark rim.
+const DECOLOR_DISTANCE = 8, DECOLOR_FADE = 4, DECOLOR_DARKEN = .75;
 
 /** Which channels make up the screen: green -> G, blue -> B, magenta -> R+B, yellow -> R+G. */
 export function screenChannels(key) {
@@ -260,7 +263,7 @@ export function unmixPlanes(image, p, keyRgb) {
 
   // 溢色平衡: in see-through pixels the leftover screen colour is limited towards the mean of
   // the other channels and moved to grey. Opaque pixels are untouched, so yellow keeps its green.
-  const strength = p.balance / 100;
+  const strength = p.balance / 100, decolor = (p.decolor ?? 0) / 100;
   const lo = p.tolerance / 100, hi = 1 - p.solid / 100, span = Math.max(hi - lo, 1e-6);
   for (let i = 0, j = 3; i < size; i++, j += 4) {
     const o = i * 3, a = alpha[i];
@@ -273,6 +276,14 @@ export function unmixPlanes(image, p, keyRgb) {
         for (let k = 0; k < S.length; k++) fg[o + S[k]] -= spill;
         for (let k = 0; k < O.length; k++) fg[o + O[k]] += spill * S.length / 3;
       }
+    }
+    // 边缘去色: the fainter the edge pixel, the more of its colour (hair tint, leftover screen)
+    // turns into a darker grey; fully opaque pixels and far-away see-through ones are untouched.
+    if (decolor > 0 && a < 1 && dist[i] < DECOLOR_DISTANCE + DECOLOR_FADE) {
+      const reach = 1 - clip((dist[i] - DECOLOR_DISTANCE) / DECOLOR_FADE);
+      const mix = decolor * reach * clip((OPAQUE - a) / .2);
+      const grey = (fg[o] + fg[o + 1] + fg[o + 2]) / 3 * DECOLOR_DARKEN;
+      for (let ch = 0; ch < 3; ch++) fg[o + ch] += (grey - fg[o + ch]) * mix;
     }
     const snapped = clip((a - lo) / span);
     for (let ch = 0; ch < 3; ch++) fg[o + ch] = snapped > 0 ? clip(fg[o + ch]) : 0;

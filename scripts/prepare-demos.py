@@ -1,4 +1,8 @@
-"""Copy full-size PNG inputs for the two selected H3 cuts, without resampling."""
+"""Copy full-size PNG inputs for the two selected H3 cuts, without resampling.
+
+The two illustration stills have no upstream project; their PNGs in public/demos are the
+sources, so they are kept as they are and only re-listed.
+"""
 import argparse
 import hashlib
 import json
@@ -41,7 +45,34 @@ def prepare(out, *, id_, title, detail, screen, suggested, source_root, source, 
 
     return dict(id=id_, title=title, detail=detail, screen=screen, suggested=suggested,
                 width=size[0], height=size[1], loop=cut["loop"],
-                poster=f"{id_}/poster.webp", frames=frames)
+                poster=f"{id_}/poster.webp", frames=frames, group="pixel")
+
+
+STILLS = [
+    dict(id="illustration-veil-girl", title="白纱少女 · 纱与烟", screen="#02c133",
+         detail="插画特效：白纱、烟雾和水花在绿幕上，用来对比半透明抠图保留的纱和烟。自制样图，1 帧。"),
+    dict(id="illustration-teapot-splash", title="茶壶 · 水花", screen="#02ba2f",
+         detail="插画特效：飞溅的水花和实心的金色茶壶，用来对比水花保留半透明、金色部分保持实心。自制样图，1 帧。"),
+]
+
+
+def still(out, staged, row):
+    """A single-frame example kept from public/demos; 自动 shows it with semi-transparency."""
+    src = out / row["id"] / "001.png"
+    directory = staged / row["id"]
+    directory.mkdir()
+    shutil.copyfile(src, directory / "001.png")
+    with Image.open(src) as im:
+        if im.format != "PNG":
+            raise ValueError(f"{row['id']}: expected a PNG")
+        size = im.size
+        thumb = im.convert("RGB")
+        thumb.thumbnail((168, 96), Image.Resampling.BOX)
+        thumb.save(directory / "poster.webp", "WEBP", lossless=True)
+    sha = hashlib.sha256(src.read_bytes()).hexdigest()
+    return dict(row, suggested="auto", group="illustration", width=size[0], height=size[1], loop=False,
+                poster=f"{row['id']}/poster.webp",
+                frames=[dict(path=f"{row['id']}/001.png", hash=sha, sourceFrame=1, durationMs=1000)])
 
 
 def main():
@@ -69,9 +100,10 @@ def main():
                     cut=read_json(attack_matte / "native/animation.json")),
             prepare(staged, id_="gate-knight-b-walk-native", title="B 版骑士 · 正面行走",
                     detail="最终行走循环对应的绿底原尺寸选段。保留 26 帧及首尾时序，不做像素化。",
-                    screen="#01f700", suggested="green", source_root=walk / "project",
+                    screen="#01f700", suggested="chroma", source_root=walk / "project",
                     source=walk_source, cut=read_json(walk / "review/nearest-ab/native-64/animation.json")),
         ]
+        demos += [still(out, staged, row) for row in STILLS]
         for demo in demos:
             dest = out / demo["id"]
             if dest.is_dir():

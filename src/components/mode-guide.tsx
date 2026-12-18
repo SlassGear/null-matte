@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import type { AutoId } from "@/engine/recipes";
 import { cn } from "@/lib/utils";
 
-/** What the user mostly keys, asked once on first use; it decides which 自动 card is shown. */
+/** What the user mostly keys, asked once on first use; it decides 自动's default effect. */
 export type Scenario = "soft" | "hard" | "unsure";
 
 export const autoFor = (scenario: Scenario | undefined): AutoId => scenario === "hard" ? "auto-hard" : "auto";
@@ -12,39 +12,37 @@ export const autoFor = (scenario: Scenario | undefined): AutoId => scenario === 
 export const scenarios: { id: Scenario; title: string; detail: string; recommend: string }[] = [
   {
     id: "soft", title: "插画、特效", detail: "有纱、烟、水花、玻璃、发丝这类半透明，想保留下来。",
-    recommend: "推荐「自动」：绿幕、蓝幕用「保留半透明」，半透明部分透出背景，绿色去得干净。",
+    recommend: "推荐「自动 · 保真」：绿底、蓝底用半透明，半透明部分透出背景，绿色去得干净。",
   },
   {
     id: "hard", title: "像素风、硬边角色", detail: "序列帧动画、卡通描边，想要清晰利落的轮廓。",
-    recommend: "推荐「自动 · 硬边」：按背景色选色键，轮廓清晰，边缘不发虚。",
+    recommend: "推荐「自动 · 硬边」：按背景色用色键，轮廓清晰，边缘不发虚。",
   },
   {
     id: "unsure", title: "还不确定", detail: "先试试看。",
-    recommend: "推荐「自动」：按背景色选方案，效果不合适时再点其它卡片对比。",
+    recommend: "推荐「自动 · 保真」：按背景色挑选方式，效果不合适时再换效果或方式对比。",
   },
 ];
 
-/** Which card suits which material; shown from the 怎么选 button. */
-const modes: { title: string; when: string; note: string }[] = [
+/** The methods and their effects, shown from the 怎么选 button. */
+const modes: { title: string; tag: string; when: string; effects?: string }[] = [
   {
-    title: "自动", when: "不确定时用。按检测到的背景色选方案，面板会写明选了什么。",
-    note: "使用场景选「像素风、硬边」时显示为「自动 · 硬边」：绿底、蓝底也用色键。",
+    title: "自动", tag: "按背景色挑选",
+    when: "绿底、蓝底用半透明，洋红底用「色键 · 保紫」，黄底用色键，透明底不去背景。工具栏下方会写明选了什么。",
+    effects: "「保真」「干净」「硬边 · 像素图」决定绿底、蓝底用哪种；硬边是给像素图用的。",
   },
   {
-    title: "保留半透明", when: "插画、特效：纱、烟、水花、玻璃、发丝要透出背景。",
-    note: "绿幕、蓝幕效果最好；边缘偏柔，真正的绿色物体也会变透明。",
+    title: "半透明", tag: "插画 · 特效",
+    when: "纱、烟、水花、玻璃、发丝保留半透明，背景亮度不均也能抠匀。",
+    effects: "「保真」发梢保留原本颜色；「干净」主体旁的半透明边缘压成暗灰，放到任何背景都没有色边。",
   },
   {
-    title: "绿幕 · 黄幕（色键）", when: "像素风、硬边角色、卡通描边：轮廓清晰。",
-    note: "只分透明和不透明加少量过渡；半透明特效会变实或被抠掉。",
+    title: "色键", tag: "硬边 · 像素图",
+    when: "像素画、序列帧、卡通描边：只分透明和不透明，轮廓清晰。半透明特效会变实或被抠掉。",
+    effects: "洋红底时可选「保紫」（紫色不被误抠）或「宽」（抠得更干净）。",
   },
-  {
-    title: "洋红 · 保紫", when: "洋红底，角色有紫色披风、紫色描边。",
-    note: "缩窄色域，紫色不会被误抠。「洋红 · 宽」抠得更干净，但紫色、粉色可能一起被抠掉。",
-  },
-  { title: "保留透明", when: "素材已经是透明底，只想缩放、导出。", note: "不做色键，只保留原有透明度。" },
+  { title: "不去背景", tag: "已是透明底", when: "素材已经是透明底，只想缩放、导出。" },
 ];
-
 function ScenarioPicker({ value, onChange }: { value?: Scenario; onChange(value: Scenario): void }) {
   const id = useId();
   return (
@@ -97,20 +95,21 @@ export function ModeGuide({ open, onOpenChange, scenario, onScenario }: {
       <DialogContent className="max-h-[90dvh] overflow-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>抠图方式怎么选</DialogTitle>
-          <DialogDescription>按素材选卡片；拿不准就用「自动」，再点其它卡片对比效果。</DialogDescription>
+          <DialogDescription>先按素材选方式，再选效果；拿不准就用「自动」，它会写明选了什么。</DialogDescription>
         </DialogHeader>
         <dl className="space-y-3 text-xs">
           {modes.map(m => (
             <div key={m.title}>
-              <dt className="text-sm font-medium">{m.title}</dt>
+              <dt className="text-sm font-medium">{m.title} <span className="text-xs font-normal text-muted-foreground">{m.tag}</span></dt>
               <dd>{m.when}</dd>
-              {m.note && <dd className="text-muted-foreground">{m.note}</dd>}
+              {m.effects && <dd className="text-muted-foreground">效果：{m.effects}</dd>}
             </div>
           ))}
         </dl>
+        <p className="text-xs text-muted-foreground">以前的「绿幕」「黄幕」「洋红 · 宽」卡片 = 色键 + 对应背景色；「保留透明」= 不去背景。</p>
         <section aria-label="我的使用场景" className="space-y-2 border-t pt-3">
           <p className="text-sm font-medium">我的使用场景</p>
-          <p className="text-xs text-muted-foreground">决定「自动」怎么选，改完立即用于还没调过参数的素材和之后导入的素材。</p>
+          <p className="text-xs text-muted-foreground">决定「自动」默认用「保真」还是「硬边」，改完立即用于还没调过参数的素材和之后导入的素材。</p>
           <ScenarioPicker value={scenario} onChange={onScenario} />
         </section>
       </DialogContent>

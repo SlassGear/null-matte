@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { defaults, estimateBorder, keyFrame } from "../../src/engine/key.js";
 import {
-  exportRecipe, importRecipe, initialRecipe, parseRecipe, presetState, presets, readStoredPresets,
-  readStoredRecipes, resolveAuto,
+  effectsFor, exportRecipe, importRecipe, initialRecipe, methodOf, methodPreset, parseRecipe, presetState, presets,
+  readStoredPresets, readStoredRecipes, resolveAuto, settingsForPreset,
 } from "../../src/engine/recipes";
 import type { Clip, Raster, Settings } from "../../src/engine/types";
 
@@ -204,31 +204,96 @@ describe("unmix keying on other screens", () => {
   });
 });
 
+describe("边缘去色 (the 干净 effect)", () => {
+  // A blue opaque body with a 50 % blue hair fringe beside it, and blue smoke far away. Blue over
+  // green reads as a mostly opaque teal fringe, the tint 干净 is there to remove.
+  const HAIR: RGB = [60, 110, 230];
+  const { raster } = composite(64, 32, () => [18, 200, 28], (x, y) => {
+    if (inside(x, y, 4, 4, 12, 24)) return { rgb: HAIR, alpha: 1 };
+    if (x >= 16 && x < 19 && y >= 4 && y < 28) return { rgb: HAIR, alpha: 0.5 };
+    if (inside(x, y, 44, 4, 16, 24)) return { rgb: HAIR, alpha: 0.35 };
+    return null;
+  });
+  const spread = (p: number[]) => Math.max(...p.slice(0, 3)) - Math.min(...p.slice(0, 3));
+
+  test("greys the fringe next to the subject, keeps far smoke and opaque pixels", () => {
+    const faithful = key(raster), clean = key(raster, { decolor: 70 });
+    const fringe = (d: Uint8ClampedArray) => px(d, 17, 16, 64), smoke = (d: Uint8ClampedArray) => px(d, 52, 16, 64);
+    expect(spread(fringe(faithful))).toBeGreaterThan(80);
+    expect(spread(fringe(clean))).toBeLessThan(spread(fringe(faithful)) * 0.6);
+    // Coverage is untouched; only colour changes.
+    expect(fringe(clean)[3]).toBeCloseTo(fringe(faithful)[3], 2);
+    expect(smoke(clean)).toEqual(smoke(faithful));
+    expect(px(clean, 8, 16, 64)).toEqual(px(faithful, 8, 16, 64));
+  });
+
+  test("0 changes nothing, so 保真 keys exactly as 0.3 did", () => {
+    expect(key(raster, { decolor: 0 })).toEqual(key(raster));
+  });
+});
+
 describe("自动 picks by screen colour", () => {
   test.each([
-    ["#04ed0d", "unmix", "unmix", "半透明 · 绿幕"],
-    ["#1f4cff", "unmix", "unmix", "半透明 · 蓝幕"],
-    ["#e603bb", "magenta-protect", "chroma", "洋红 · 保紫"],
-    ["#f4ef00", "yellow", "chroma", "黄幕"],
-    [null, "alpha", "chroma", "保留透明"],
-    ["#e03010", undefined, "chroma", "色键"],
+    ["#04ed0d", "unmix", "unmix", "半透明 · 保真"],
+    ["#1f4cff", "unmix", "unmix", "半透明 · 保真"],
+    ["#e603bb", "magenta-protect", "chroma", "色键 · 保紫"],
+    ["#f4ef00", "chroma", "chroma", "色键"],
+    [null, "alpha", "chroma", "不去背景"],
+    ["#e03010", "chroma", "chroma", "色键"],
     // The darkest screen suggestedScreen still accepts.
-    ["#063f08", "unmix", "unmix", "半透明 · 绿幕"],
+    ["#063f08", "unmix", "unmix", "半透明 · 保真"],
   ])("%s", (screen, preset, mode, label) => {
     const auto = resolveAuto(screen);
-    expect([auto.preset?.id, auto.settings.mode, auto.label]).toEqual([preset, mode, label]);
+    expect([auto.preset.id, auto.settings.mode, auto.label]).toEqual([preset, mode, label]);
     if (screen && preset !== "alpha") expect(auto.settings.color).toBe(screen);
   });
 
-  test("硬边场景的自动 keeps chroma on green and blue", () => {
-    expect(resolveAuto("#04ed0d", true)).toMatchObject({ preset: { id: "green" }, label: "绿幕（色键）", settings: { mode: "chroma", color: "#04ed0d" } });
-    const blue = resolveAuto("#1f4cff", true);
-    expect(blue).toMatchObject({ label: "蓝幕（色键）", settings: { mode: "chroma" } });
+  test("the effect only changes green and blue screens", () => {
+    expect(resolveAuto("#04ed0d", "auto-clean")).toMatchObject({ preset: { id: "unmix-clean" }, settings: { mode: "unmix", decolor: 70 } });
+    expect(resolveAuto("#04ed0d").settings.decolor).toBe(0);
+    for (const auto of ["auto", "auto-clean", "auto-hard"] as const) {
+      expect(resolveAuto("#e603bb", auto).preset.id).toBe("magenta-protect");
+      expect(resolveAuto("#f4ef00", auto).preset.id).toBe("chroma");
+      expect(resolveAuto(null, auto).preset.id).toBe("alpha");
+    }
+  });
+
+  test("保紫 keys any magenta-family screen with its own colour", () => {
+    // Purple-magenta and dim magenta are far from #e603bb but still offered 保紫.
+    for (const screen of ["#9b30ff", "#803070"]) {
+      expect(resolveAuto(screen)).toMatchObject({ preset: { id: "magenta-protect" }, settings: { color: screen, hue: 14 } });
+      expect(settingsForPreset(methodPreset("chroma", screen), screen).color).toBe(screen);
+    }
+  });
+
+  test("硬边 keeps chroma on green and blue", () => {
+    expect(resolveAuto("#04ed0d", "auto-hard")).toMatchObject({ preset: { id: "chroma" }, label: "色键", settings: { mode: "chroma", color: "#04ed0d", hue: 27 } });
+    const blue = resolveAuto("#1f4cff", "auto-hard");
+    expect(blue).toMatchObject({ label: "色键", settings: { mode: "chroma" } });
     // The chroma defaults for a blue key do remove a blue screen and keep a yellow costume.
     const keyed = keyFrame({ width: 2, height: 1, data: new Uint8ClampedArray([31, 76, 255, 255, 240, 220, 30, 255]) }, blue.settings).data;
     expect([keyed[3], keyed[7]]).toEqual([0, 255]);
-    expect(resolveAuto("#e603bb", true).preset?.id).toBe("magenta-protect");
-    expect(resolveAuto(null, true).preset?.id).toBe("alpha");
+  });
+
+  test("色键 takes the defaults of the detected colour, like the old colour cards", () => {
+    const chroma = presets.find(p => p.id === "chroma")!;
+    // 绿幕, 黄幕 and 洋红 · 宽 were defaults(<their colour>) moved onto a nearby screen.
+    expect(settingsForPreset(chroma, "#01f700")).toEqual({ ...defaults("#04ed0d"), color: "#01f700" });
+    expect(settingsForPreset(chroma, "#f4ef00")).toEqual(defaults("#f4ef00"));
+    expect(settingsForPreset(chroma, "#e603bb")).toEqual(defaults("#e603bb"));
+  });
+
+  test("methods and their effects", () => {
+    expect(effectsFor("auto", "#04ed0d").map(e => e.id)).toEqual(["auto", "auto-clean", "auto-hard"]);
+    expect(effectsFor("unmix", "#04ed0d").map(e => e.id)).toEqual(["unmix", "unmix-clean"]);
+    expect(effectsFor("chroma", "#e603bb").map(e => e.id)).toEqual(["magenta-protect", "chroma"]);
+    expect(effectsFor("chroma", "#04ed0d")).toEqual([]);
+    expect(effectsFor("alpha", null)).toEqual([]);
+    expect(methodPreset("chroma", "#e603bb").id).toBe("magenta-protect");
+    expect(methodPreset("chroma", "#04ed0d").id).toBe("chroma");
+    expect(methodPreset("auto", "#04ed0d", "auto-hard").id).toBe("auto-hard");
+    const mine = { ...defaults("#04ed0d"), mode: "unmix" as const };
+    expect([methodOf("custom-1", mine), methodOf("custom-1", defaults(null)), methodOf("auto-clean", mine)]).toEqual(["unmix", "alpha", "auto"]);
   });
 
   const clip = (screen: string | null, suggested?: string): Clip => ({
@@ -241,28 +306,36 @@ describe("自动 picks by screen colour", () => {
     expect(initialRecipe(clip("#e603bb", "magenta-protect"))).toMatchObject({ preset: "magenta-protect", shared: { mode: "chroma" } });
     expect(initialRecipe(clip("#04ed0d"), "auto-hard")).toMatchObject({ preset: "auto-hard", shared: { mode: "chroma", hue: 27 } });
     expect(initialRecipe(clip("#e603bb", "magenta-protect"), "auto-hard").preset).toBe("magenta-protect");
+    // A catalog or recipe that still names the old 绿幕 card lands on 色键 with the same values.
+    expect(initialRecipe(clip("#01f700", "green"))).toEqual({ preset: "chroma", overrides: {}, shared: { ...defaults("#04ed0d"), color: "#01f700" } });
+    expect(initialRecipe(clip("#02c133", "auto"))).toMatchObject({ preset: "auto", shared: { mode: "unmix", color: "#02c133" } });
   });
 
-  test("the card the user chose stays lit when 自动 picked the same values", () => {
+  test("the effect the user chose stays lit when 自动 picked the same values", () => {
     const shared = resolveAuto("#04ed0d").settings;
     expect(presetState(shared, "#04ed0d", "auto", []).id).toBe("auto");
     expect(presetState(shared, "#04ed0d", "unmix", []).id).toBe("unmix");
     expect(presetState({ ...shared, tolerance: 6 }, "#04ed0d", "auto", [])).toMatchObject({ id: "auto", adjusted: true });
-    const hard = resolveAuto("#04ed0d", true).settings;
+    const hard = resolveAuto("#04ed0d", "auto-hard").settings;
     expect(presetState(hard, "#04ed0d", "auto-hard", []).id).toBe("auto-hard");
-    expect(presetState(hard, "#04ed0d", "green", []).id).toBe("green");
-    expect(presetState(hard, "#04ed0d", undefined, []).id).toBe("green");
+    expect(presetState(hard, "#04ed0d", "chroma", []).id).toBe("chroma");
+    expect(presetState(hard, "#04ed0d", undefined, []).id).toBe("chroma");
+    const clean = resolveAuto("#04ed0d", "auto-clean").settings;
+    expect(presetState(clean, "#04ed0d", "auto-clean", []).id).toBe("auto-clean");
+    expect(presetState(clean, "#04ed0d", undefined, []).id).toBe("unmix-clean");
   });
 
-  test("自动 is not lit for values the user reached through another card", () => {
+  test("自动 is not lit for values the user reached another way", () => {
     const protect = resolveAuto("#e603bb").settings;
     expect(presetState(protect, "#e603bb", undefined, []).id).toBe("magenta-protect");
-    expect(presetState(resolveAuto(null).settings, null, "green", []).id).toBe("alpha");
+    expect(presetState(resolveAuto(null).settings, null, "chroma", []).id).toBe("alpha");
   });
 
-  test("保留半透明 follows any detected screen colour", () => {
-    const unmix = presets.find(p => p.id === "unmix")!;
-    expect(presetState({ ...unmix.settings, color: "#e03010" }, "#e03010", "unmix", []).id).toBe("unmix");
+  test("半透明 follows any detected screen colour", () => {
+    for (const id of ["unmix", "unmix-clean"]) {
+      const preset = presets.find(p => p.id === id)!;
+      expect(presetState({ ...preset.settings, color: "#e03010" }, "#e03010", id, []).id).toBe(id);
+    }
   });
 });
 
@@ -273,7 +346,7 @@ describe("recipes across versions", () => {
   };
   // Settings as saved before the unmix mode existed.
   const old: Partial<Settings> = { ...defaults("#04ed0d") };
-  for (const key of ["mode", "tolerance", "solid", "balance", "screenRadius"] as const) delete old[key];
+  for (const key of ["mode", "tolerance", "solid", "balance", "screenRadius", "decolor"] as const) delete old[key];
 
   test("a recipe from before the unmix mode still keys with chroma", () => {
     const file = parseRecipe({ schema: "muxian.recipe/1", settings: { ...old, hue: 30 }, overrides: [] });
@@ -300,7 +373,8 @@ describe("recipes across versions", () => {
     expect(Object.keys(recipes)).toEqual(["c"]);
     expect(recipes.c.shared).toEqual(defaults("#04ed0d"));
     expect(recipes.c.overrides).toEqual({ 2: { ...defaults("#04ed0d"), hue: 40 } });
-    expect(recipes.c.preset).toBe("green");
+    // The old 绿幕 card is now 色键.
+    expect(recipes.c.preset).toBe("chroma");
     const stored = readStoredPresets([{ id: "custom-1", title: "我的", settings: old }, { id: 1 }]);
     expect(stored).toEqual([{ id: "custom-1", title: "我的", detail: "我保存的预设。", settings: defaults("#04ed0d") }]);
   });

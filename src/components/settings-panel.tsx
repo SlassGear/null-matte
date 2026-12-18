@@ -1,15 +1,18 @@
-import { CircleHelp, Crosshair, Pin, RotateCcw, ScanSearch } from "lucide-react";
+import { ChevronDown, CircleHelp, Crosshair, Pin, RotateCcw, ScanSearch } from "lucide-react";
 import { useId, useState, type ReactNode, type Ref } from "react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { alphaFields, asHex, fields, parseHex, unmixFields, type Field } from "@/engine/key.js";
-import { isAuto, presets, resolveAuto, type AutoId, type Preset } from "@/engine/recipes";
+import { effectsFor, methodOf, methods, presets, screenKind, type Method, type Preset } from "@/engine/recipes";
 import type { Settings } from "@/engine/types";
 import { cn } from "@/lib/utils";
 
@@ -17,7 +20,7 @@ const labels: Record<Field["key"], string> = {
   hue: "背景容差", sat: "最低饱和度", value: "最低亮度", soft: "过渡柔度",
   unmix: "幕布反混合", spill: "补色抑制", black: "Alpha 黑场", white: "Alpha 白场",
   gamma: "Alpha 伽马", grow: "边缘扩张", feather: "边缘羽化",
-  tolerance: "背景容差", solid: "实心阈值", balance: "溢色平衡", screenRadius: "渐变幕布",
+  tolerance: "背景容差", solid: "实心阈值", balance: "溢色平衡", screenRadius: "渐变幕布", decolor: "边缘去色",
 };
 const hints: Record<Field["key"], string> = {
   hue: "和背景色有多接近就会被去掉。越大去得越多；衣服或特效颜色接近背景色时调小。",
@@ -35,6 +38,7 @@ const hints: Record<Field["key"], string> = {
   solid: "接近不透明的像素直接算作完全不透明。主体里出现斑驳的透明点时调大；想保留半透明就保持 0。",
   balance: "把半透明部分（发丝、纱、烟）里残留的背景色压成中性灰。调大去色更彻底，但透明物体本身的颜色也会变淡。",
   screenRadius: "背景一边亮一边暗时，按附近的背景色来抠，抠得更均匀。数值是参考范围（原图像素）；0 表示整张图只用一个背景色。",
+  decolor: "把主体旁边（几个像素内）的半透明边缘压成暗灰，放到任何背景上都没有色边。「保真」是 0，「干净」是 70。调大边缘更干净，但发梢会偏灰；离主体远的烟、纱不受影响。",
 };
 const erosion: Field = { key: "grow", name: "边缘腐蚀", min: 0, max: 5, step: 1, unit: "px", hint: "" };
 const erosionHint = "把轮廓往里收几个像素，去掉残留的一圈背景色，或原图自带的深色描边。单位是原图像素。";
@@ -44,10 +48,11 @@ const basicFields = byKey(["hue", "soft"]);
 const chromaFields = byKey(["sat", "value", "unmix", "spill"]);
 const shapeFields = byKey(["black", "white", "gamma", "grow", "feather"]);
 const unmixBasic = [unmixFields.find(f => f.key === "tolerance")!];
-const unmixColor = unmixFields.filter(f => f.key !== "tolerance");
+// 边缘去色 first: it is the slider that tells 保真 from 干净.
+const unmixColor = ["decolor", "balance", "solid", "screenRadius"].map(key => unmixFields.find(f => f.key === key)!);
 // In unmix mode erosion is a basic slider, so the signed grow slider is not shown twice.
 const unmixShape = shapeFields.filter(f => f.key !== "grow");
-export type AdvancedGroup = "" | "chroma" | "alpha" | "frame" | "save";
+export type AdvancedGroup = "" | "chroma" | "alpha" | "frame";
 
 export function Hint({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -63,64 +68,155 @@ export function Hint({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-const checker = "repeating-conic-gradient(#bbb 0 25%, #fff 0 50%) 0 0 / 6px 6px";
-
-function Swatch({ preset, screen }: { preset: Preset; screen?: string | null }) {
-  const color = parseHex(screen) ? screen! : preset.settings.color;
-  const style = isAuto(preset.id)
-    ? { background: "conic-gradient(#04ed0d 0 25%, #1f4cff 0 50%, #e603bb 0 75%, #f4ef00 0)" }
-    : preset.id === "unmix" ? { background: `linear-gradient(135deg, ${color} 50%, transparent 50%), ${checker}` }
-      : !preset.settings.enabled ? { background: checker } : { background: preset.settings.color };
-  return <span aria-hidden="true" className="size-3 shrink-0 rounded-full border border-black/20" style={style} />;
-}
-
-export interface PresetCardsProps {
-  custom: Preset[];
-  active?: string;
+export interface KeyChoice {
+  method: Method;
+  /** The preset the current values started from (an effect, or one of my presets). */
+  preset?: string;
   adjusted: boolean;
-  /** Detected screen of the loaded clip; undefined before anything is loaded. */
-  screen?: string | null;
-  /** The 自动 card the user's scenario shows; the other one appears only while it is active. */
-  auto: AutoId;
-  onPreset: (preset: Preset) => void;
 }
 
-/** Text for a card's hint: 自动 says what it picked, 保留半透明 warns on screens it does not suit. */
-function cardDetail(preset: Preset, screen: string | null | undefined) {
-  if (screen === undefined) return preset.detail;
-  const auto = resolveAuto(screen);
-  if (isAuto(preset.id)) return `${preset.detail} 当前：${resolveAuto(screen, preset.id === "auto-hard").label}。`;
-  if (preset.id === "unmix" && (auto.preset?.id === "magenta-protect" || auto.preset?.id === "yellow")) {
-    return `${preset.detail} 当前背景是${auto.preset.id === "yellow" ? "黄色" : "洋红色"}，颜色相近的${auto.preset.id === "yellow" ? "橙色、金色" : "紫色、粉色"}部分也会变成半透明。`;
+/** 抠图方式: four methods; a dropdown on small screens. */
+export function MethodPicker({ choice, compact, onMethod }: {
+  choice?: KeyChoice; compact: boolean; onMethod: (method: Method) => void;
+}) {
+  const active = choice?.method;
+  if (compact) {
+    return (
+      <div className="flex w-full items-center gap-2">
+        <span className="shrink-0 text-xs text-muted-foreground">抠图方式</span>
+        <Select value={active ?? ""} onValueChange={value => onMethod(value as Method)}>
+          <SelectTrigger className="min-w-0 flex-1" aria-label="抠图方式"><SelectValue placeholder="选择抠图方式" /></SelectTrigger>
+          <SelectContent>{methods.map(m => <SelectItem key={m.id} value={m.id}>{m.title} · {m.detail}</SelectItem>)}</SelectContent>
+        </Select>
+      </div>
+    );
   }
-  return preset.detail;
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className="text-xs text-muted-foreground">抠图方式</span>
+      <div role="radiogroup" aria-label="抠图方式" className="flex gap-0.5 rounded-lg border bg-muted/40 p-0.5">
+        {methods.map(m => {
+          const on = m.id === active;
+          return (
+            <button key={m.id} type="button" role="radio" aria-checked={on} aria-label={m.title}
+              onClick={() => onMethod(m.id)}
+              className={cn("flex flex-col items-start rounded-md px-2.5 py-0.5 text-left leading-tight whitespace-nowrap focus-visible:outline-2",
+                on ? "bg-background font-semibold shadow-[0_0_0_1px_var(--color-primary)]" : "hover:bg-accent")}>
+              <span className="text-xs">{m.title}</span>
+              <span className="text-[10px] font-normal text-muted-foreground">{m.detail}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
-/** Background presets as cards; the highlighted card is the preset the current values came from. */
-export function PresetCards({ custom, active, adjusted, screen, auto, onPreset }: PresetCardsProps) {
+/** 效果: the variants of the current method; hidden when it has only one. */
+export function EffectPicker({ choice, screen, compact, onEffect }: {
+  choice?: KeyChoice; screen?: string | null; compact: boolean; onEffect: (preset: Preset) => void;
+}) {
+  const effects = effectsFor(choice?.method, screen);
+  if (!effects.length) return null;
   return (
-    <div role="radiogroup" aria-label="背景预设" className="flex max-w-full items-center gap-1.5 overflow-x-auto">
-      {[...presets, ...custom].filter(p => !isAuto(p.id) || p.id === auto || p.id === active).map(p => {
-        const on = p.id === active;
-        const detail = cardDetail(p, screen);
-        return (
-          <div key={p.id} className={cn("flex shrink-0 items-center rounded-md border pr-1",
-            on ? "border-primary bg-accent" : "border-border")}>
-            <button type="button" role="radio" aria-checked={on} title={detail}
-              onClick={() => onPreset(p)}
-              className="flex items-center gap-1.5 rounded-md py-1 pl-2 text-xs whitespace-nowrap focus-visible:outline-2">
-              <Swatch preset={p} screen={screen} />
-              <span className={on ? "font-semibold" : undefined}>{p.title}</span>
-              {isAuto(p.id) && on && screen !== undefined &&
-                <span className="text-[10px] text-muted-foreground">{resolveAuto(screen, p.id === "auto-hard").label}</span>}
-              {p.id === "magenta-protect" && <span className="text-[10px] text-muted-foreground">推荐</span>}
-              {on && adjusted && <Badge variant="outline" className="h-4 px-1 text-[10px]">已调整</Badge>}
+    <div className={cn("flex items-center gap-1.5", compact && "w-full")}>
+      <span className="shrink-0 text-xs text-muted-foreground">效果</span>
+      <div role="radiogroup" aria-label="效果" className={cn("flex gap-0.5 rounded-lg border bg-muted/40 p-0.5", compact && "flex-1")}>
+        {effects.map(e => {
+          const on = e.id === choice?.preset;
+          return (
+            <button key={e.id} type="button" role="radio" aria-checked={on} aria-label={e.title} title={e.hint}
+              onClick={() => onEffect(presets.find(p => p.id === e.id)!)}
+              className={cn("flex items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs whitespace-nowrap focus-visible:outline-2",
+                compact && "flex-1", on ? "bg-background font-semibold shadow-[0_0_0_1px_var(--color-primary)]" : "hover:bg-accent")}>
+              {e.title}
+              {e.tag && <span className="rounded border px-1 text-[10px] font-normal text-muted-foreground">{e.tag}</span>}
+              {on && choice?.adjusted && <Badge variant="outline" className="h-4 px-1 text-[10px]">已调整</Badge>}
             </button>
-            <Hint label={p.title}>{detail}{on && adjusted ? " 再点一次可还原为预设值。" : ""}</Hint>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
+      <Hint label="各效果的区别">
+        {effects.map(e => <span key={e.id} className="block">「{e.title}」{e.hint}</span>)}
+      </Hint>
     </div>
+  );
+}
+
+/** One line under the toolbar: what is in use, and for 自动 what it picked and why. */
+export function KeyStatus({ choice, screen, custom, auto }: {
+  choice?: KeyChoice; screen?: string | null; custom: readonly Preset[]; auto?: { label: string; reason: string };
+}) {
+  if (!choice) {
+    return <>选一种抠图方式，载入素材后再看效果；拿不准就用「自动」。</>;
+  }
+  const mine = custom.find(p => p.id === choice.preset);
+  const known = presets.find(p => p.id === choice.preset);
+  const adjusted = choice.adjusted ? " 参数已手动调整，点「微调」里的「还原」可回到默认值。" : "";
+  if (mine) return <><strong className="text-foreground">我的预设 · {mine.title}：</strong>{methods.find(m => m.id === choice.method)!.title}。{adjusted}</>;
+  if (choice.method === "auto") {
+    const title = known?.title ?? "自动";
+    if (!auto) return <><strong className="text-foreground">{title}：</strong>载入素材后按背景色挑选方式，面板会写明选了什么。</>;
+    return <><strong className="text-foreground">{title}：</strong>选了「{auto.label}」。{auto.reason}{adjusted}</>;
+  }
+  if (!known) return <>{adjusted.trim()}</>;
+  const kind = choice.method === "unmix" ? screenKind(screen) : null;
+  const warning = kind === "magenta" ? " 当前背景是洋红色，颜色相近的紫色、粉色部分也会变成半透明。"
+    : kind === "yellow" ? " 当前背景是黄色，颜色相近的橙色、金色部分也会变成半透明。" : "";
+  return <><strong className="text-foreground">{known.title}：</strong>{known.detail}{warning}{adjusted}</>;
+}
+
+/** 我的预设: saved values, applied like an effect; saving lives here too. */
+export function MyPresets({ custom, active, disabled, onPreset, onSave }: {
+  custom: readonly Preset[]; active?: string; disabled: boolean;
+  onPreset: (preset: Preset) => void; onSave: (name: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const summary = (p: Preset) => {
+    const method = methodOf(undefined, p.settings);
+    return methods.find(m => m.id === method)!.title;
+  };
+  return (
+    <>
+      {/* Not modal: the save dialog opens from a menu item, and a modal menu closing under it
+          can leave focus and body pointer-events behind. */}
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button size="sm" variant={custom.some(p => p.id === active) ? "secondary" : "outline"}>我的预设<ChevronDown /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-60">
+          <DropdownMenuLabel className="text-xs text-muted-foreground">我的预设</DropdownMenuLabel>
+          {!custom.length && <p className="px-2 py-1.5 text-xs text-muted-foreground">还没有保存的预设。</p>}
+          {custom.map(p => (
+            <DropdownMenuItem key={p.id} onSelect={() => onPreset(p)} className="flex-col items-start gap-0">
+              <span className={p.id === active ? "font-semibold" : undefined}>{p.title}</span>
+              <span className="text-[11px] text-muted-foreground">{summary(p)}</span>
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem disabled={disabled} onSelect={() => setOpen(true)}>把当前设置存为预设…</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>保存为我的预设</DialogTitle>
+            <DialogDescription>保存当前的抠图方式和全部参数，之后在「我的预设」里一键套用。</DialogDescription>
+          </DialogHeader>
+          <form className="flex gap-2" onSubmit={e => {
+            e.preventDefault();
+            if (!name.trim()) return;
+            onSave(name.trim());
+            setName("");
+            setOpen(false);
+          }}>
+            <Input aria-label="预设名称" placeholder="预设名称" value={name} maxLength={50} onChange={e => setName(e.target.value)} />
+            <Button type="submit" size="sm" disabled={!name.trim()}>保存</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -165,13 +261,10 @@ export interface SettingsPanelProps {
   pendingTitle?: string;
   /** 自动 is chosen but nothing is loaded, so which keying mode it uses is not known yet. */
   pendingAuto?: boolean;
-  /** Set while 自动 is the active card: what it picked and why. */
-  auto?: { title: string; label: string; reason: string };
   advancedGroup: AdvancedGroup;
   alphaTrigger: Ref<HTMLButtonElement>;
   onAdvancedChange: (group: AdvancedGroup) => void;
   onChange: (patch: Partial<Settings>) => void;
-  onSavePreset: (name: string) => void;
   onPin: () => void;
   onReset: () => void;
 }
@@ -179,11 +272,11 @@ export interface SettingsPanelProps {
 export function SettingsPanel(props: SettingsPanelProps) {
   const { settings, disabled, base } = props;
   const id = useId();
-  const [name, setName] = useState("");
   const changed = (list: Field[]) => !!base && list.some(f => Math.abs(settings[f.key] - base[f.key]) > 1e-9);
   const mark = (on: boolean) => on && <span className="ml-1.5 inline-block size-1.5 rounded-full bg-primary align-middle"
     role="img" aria-label="已改动" />;
   const unmix = settings.mode === "unmix";
+  const modeTitle = !settings.enabled ? "不去背景" : unmix ? "半透明" : "色键";
   const setting = (f: Field) => {
     // Erosion is the negative half of grow, shown as a positive width.
     const eroding = f === erosion;
@@ -214,24 +307,22 @@ export function SettingsPanel(props: SettingsPanelProps) {
     <div className="space-y-4 p-4">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold">微调</h2>
-          <p className="text-xs text-muted-foreground">{props.pinned ? "正在单独调整当前帧。" : "大多数素材选好预设就够了。"}</p>
+          <h2 className="text-sm font-semibold">微调 · {modeTitle}</h2>
+          <p className="text-xs text-muted-foreground">{props.pinned ? "正在单独调整当前帧。"
+            : `只属于「${modeTitle}」的参数；换一种方式再切回来，数值还在。`}</p>
         </div>
         <Button size="sm" variant="ghost" onClick={props.onReset} disabled={disabled}>
           <RotateCcw /> 还原
         </Button>
       </div>
-      {props.auto && <p className="rounded-md bg-muted p-2 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">{props.auto.title}：{props.auto.label}</span>{" "}{props.auto.reason}
-      </p>}
       {!settings.enabled && <p className="rounded-md bg-muted p-2 text-xs text-muted-foreground">
-        “保留透明”不做色键；要去背景请选上方的背景预设或背景色。
+        「不去背景」不做抠图，只保留原有透明度；要去背景请换一种抠图方式，或设置背景色。
       </p>}
       <section className="space-y-4" aria-label="基础参数">{basic.map(setting)}</section>
       <Accordion type="single" collapsible value={props.advancedGroup}
         onValueChange={value => props.onAdvancedChange(value as AdvancedGroup)}>
         <AccordionItem value="chroma" disabled={disabled}>
-          <AccordionTrigger><span>颜色范围与去色边{mark(changed(color))}</span></AccordionTrigger>
+          <AccordionTrigger><span>{unmix ? "颜色与边缘" : "颜色范围与去色边"}{mark(changed(color))}</span></AccordionTrigger>
           <AccordionContent className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-0.5">
@@ -259,25 +350,10 @@ export function SettingsPanel(props: SettingsPanelProps) {
             </Button>
           </AccordionContent>
         </AccordionItem>
-        <AccordionItem value="save" disabled={disabled}>
-          <AccordionTrigger>保存为我的预设</AccordionTrigger>
-          <AccordionContent>
-            <form className="flex gap-2" onSubmit={e => {
-              e.preventDefault();
-              if (!name.trim()) return;
-              props.onSavePreset(name.trim());
-              setName("");
-            }}>
-              <Input aria-label="预设名称" placeholder="预设名称" value={name} maxLength={50} onChange={e => setName(e.target.value)} />
-              <Button type="submit" size="sm" disabled={!name.trim()}>保存</Button>
-            </form>
-            <p className="mt-2 text-xs text-muted-foreground">只保存当前参数，会出现在上方预设里。</p>
-          </AccordionContent>
-        </AccordionItem>
       </Accordion>
       {!props.hasClip && <p className="text-xs text-muted-foreground">
         {props.pendingAuto ? "载入素材后，「自动」才会按背景色选定方式，到时再微调参数。"
-          : props.pendingTitle ? `载入素材后使用「${props.pendingTitle}」。` : "可以先选预设，载入素材后再看效果。"}
+          : props.pendingTitle ? `载入素材后使用「${props.pendingTitle}」。` : "可以先选抠图方式，载入素材后再看效果。"}
       </p>}
     </div>
   );
