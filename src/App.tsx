@@ -672,9 +672,12 @@ export default function App() {
   return <div className="min-h-dvh">
     <header className="border-b">
       <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div>
-          <h1 className="text-lg leading-tight font-semibold">序列帧抠图工坊</h1>
-          <p className="mt-1 text-xs text-muted-foreground">{hostJob ? `来自 H3 Character Studio · ${hostJob.label}` : "逐帧调参、对照预览，批量导出透明素材。"}</p>
+        <div className="flex items-center gap-3">
+          <img src="./icon.png" width="32" height="32" alt="" className="shrink-0" />
+          <div>
+            <h1 className="text-lg leading-tight font-semibold">序列帧抠图工坊</h1>
+            <p className="mt-1 text-xs text-muted-foreground">{hostJob ? `来自 H3 Character Studio · ${hostJob.label}` : "逐帧调参、对照预览，批量导出透明素材。"}</p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="outline" onClick={() => showImport(true)} disabled={!!activity}>
