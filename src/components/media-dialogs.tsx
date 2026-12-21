@@ -1,5 +1,6 @@
 import { Check, Download, FileImage, FolderOpen, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { NullMatteScanner } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -17,18 +18,48 @@ import { cn } from "@/lib/utils";
 export interface Activity {
   kind: "import" | "export" | "demo";
   label: string;
+  stage?: string;
   done: number;
   total: number;
 }
 
-export function WorkProgress({ activity, cancel }: { activity: Activity; cancel: () => void }) {
-  return <div className="space-y-2 rounded-md border p-3" role="status">
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-xs">{activity.label} {activity.total > 0 && `${activity.done}/${activity.total}`}</span>
-      <Button size="sm" variant="outline" onClick={cancel}>取消</Button>
+export function WorkProgress({
+  activity,
+  cancel,
+  floating = false,
+}: {
+  activity: Activity;
+  cancel: () => void;
+  floating?: boolean;
+}) {
+  const title = activity.stage || activity.label;
+  const percent = activity.total > 0 ? (100 * activity.done) / activity.total : 0;
+  return (
+    <div
+      role="status"
+      data-slot="work-progress"
+      className={cn(
+        "flex items-center gap-3 rounded-md border bg-card/95 p-3 text-card-foreground backdrop-blur-sm",
+        floating && "w-[min(22rem,calc(100vw-2rem))] border-[#22d3ee]/45 shadow-lg",
+      )}
+    >
+      <div className="shrink-0 rounded border border-[#323946] bg-[#14171d] p-1">
+        <NullMatteScanner scale={floating ? 2 : 1} />
+      </div>
+      <div className="min-w-0 flex-1 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="block truncate text-xs font-medium">{title}</span>
+            <span className="block font-mono text-[10px] tabular-nums text-muted-foreground">
+              {activity.total > 0 ? `${activity.done} / ${activity.total}` : "SG-02 · SCANNING"}
+            </span>
+          </div>
+          <Button size="sm" variant="outline" onClick={cancel}>取消</Button>
+        </div>
+        <Progress aria-label={title} value={percent} />
+      </div>
     </div>
-    <Progress aria-label={activity.label} value={activity.total ? 100 * activity.done / activity.total : 0} />
-  </div>;
+  );
 }
 
 interface ImportProps {

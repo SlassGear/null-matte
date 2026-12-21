@@ -1,7 +1,7 @@
 import type { Job, Results, WorkerResponse } from "@/engine/worker-protocol";
 
 type Pending = {
-  progress?: (done: number, total: number) => void;
+  progress?: (done: number, total: number, stage?: string) => void;
   resolve(value: WorkerResponse & { event: "done" }): void;
   reject(error: Error): void;
 };
@@ -15,7 +15,7 @@ export class Processor {
     this.worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
       const pending = this.pending.get(data.id);
       if (!pending) return;
-      if (data.event === "progress") { pending.progress?.(data.done, data.total); return; }
+      if (data.event === "progress") { pending.progress?.(data.done, data.total, data.stage); return; }
       this.pending.delete(data.id);
       if (data.event === "error") pending.reject(new Error(data.message));
       else pending.resolve(data);

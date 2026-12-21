@@ -48,6 +48,19 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
+
+  /* SlassGear SG-02 cartridge pixel palette */
+  --cart-outline: #11141a;
+  --cart-shell: #2c3340;
+  --cart-bevel: #525d73;
+  --cart-glass: #14171d;
+  --cart-glint: #343d4d;
+  --cart-steel: #8693a8;
+  --cart-pin: #d4a13e;
+  --cart-cyan: #22d3ee;
+  --cart-cyan-dim: #124856;
+  --cart-matte: #0891b2;
+  --cart-check: #38bdf8;
 }
 
 .dark {
@@ -69,9 +82,192 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
+
+  --cart-outline: #0b0d11;
+  --cart-shell: #252a34;
+  --cart-bevel: #485266;
+  --cart-glass: #14171d;
+  --cart-glint: #343d4d;
+  --cart-steel: #7a869a;
+  --cart-pin: #d4a13e;
+  --cart-cyan: #22d3ee;
+  --cart-cyan-dim: #124856;
+  --cart-matte: #0891b2;
+  --cart-check: #38bdf8;
+}
+
+/* Optional SlassGear dark theme for SG-02 Null Matte (#14171D + #252A34 + #22D3EE). */
+:root.dark[data-theme="slassgear"] {
+  --background: #14171d;
+  --foreground: #e6edf5;
+  --card: #252a34;
+  --card-foreground: #e6edf5;
+  --popover: #1d222b;
+  --popover-foreground: #e6edf5;
+  --primary: #22d3ee;
+  --primary-foreground: #0b0d11;
+  --secondary: #252a34;
+  --secondary-foreground: #e6edf5;
+  --muted: #1c2028;
+  --muted-foreground: #94a0b4;
+  --accent: #2c3340;
+  --accent-foreground: #e6edf5;
+  --destructive: #f43f5e;
+  --border: #323946;
+  --input: #3a4352;
+  --ring: #22d3ee;
 }
 
 @layer base {
   * { @apply border-border outline-ring/50; }
   body { @apply bg-background text-foreground antialiased; }
+}
+
+/* Crisp integer pixel SVG & stepped SlassGear animations (respecting reduced motion). */
+.pixel {
+  display: block;
+  flex-shrink: 0;
+}
+
+.sg-brand-trigger .sg-laser-sweep {
+  transform-box: fill-box;
+  transform: translate(0, 0);
+}
+
+.sg-brand-trigger:hover .sg-laser-sweep,
+.sg-brand-trigger:focus-visible .sg-laser-sweep {
+  animation: sg-laser-sweep-once 0.65s steps(1, end) 1;
+}
+
+.sg-brand-trigger:hover .sg-led-flash,
+.sg-brand-trigger:focus-visible .sg-led-flash {
+  animation: sg-led-flash 0.55s steps(1, end) 2;
+}
+
+@keyframes sg-laser-sweep-once {
+  0% { transform: translate(-4px, -3px); }
+  14% { transform: translate(-3px, -2px); }
+  28% { transform: translate(-1px, -1px); }
+  42% { transform: translate(1px, 1px); }
+  56% { transform: translate(3px, 2px); }
+  70% { transform: translate(5px, 3px); }
+  84% { transform: translate(2px, 1px); }
+  100% { transform: translate(0, 0); }
+}
+
+@keyframes sg-led-flash {
+  0% { opacity: 0.25; }
+  40%, 100% { opacity: 1; }
+}
+
+/* Real heavy operation scanning cartridge: insert -> 3 LEDs -> diagonal laser scan. */
+.sg-scanner .sg-cart-insert {
+  animation: sg-cart-insert 1.8s steps(1, end) infinite;
+}
+
+.sg-scanner .sg-dock-spark {
+  animation: sg-dock-spark 1.8s steps(1, end) infinite;
+}
+
+.sg-scanner .sg-scan-led-1 {
+  animation: sg-led-seq-1 1.8s steps(1, end) infinite;
+}
+
+.sg-scanner .sg-scan-led-2 {
+  animation: sg-led-seq-2 1.8s steps(1, end) infinite;
+}
+
+.sg-scanner .sg-scan-led-3 {
+  animation: sg-led-seq-3 1.8s steps(1, end) infinite;
+}
+
+.sg-scanner .sg-scan-beam {
+  animation: sg-scan-beam 1.8s steps(1, end) infinite;
+}
+
+@keyframes sg-cart-insert {
+  0% { transform: translateY(-4px); }
+  6% { transform: translateY(-3px); }
+  12% { transform: translateY(-2px); }
+  18% { transform: translateY(-1px); }
+  24%, 100% { transform: translateY(0); }
+}
+
+@keyframes sg-dock-spark {
+  0%, 23% { opacity: 0; }
+  24%, 48% { opacity: 1; }
+  49%, 100% { opacity: 0.45; }
+}
+
+@keyframes sg-led-seq-1 {
+  0%, 24% { opacity: 0; }
+  25%, 100% { opacity: 1; }
+}
+
+@keyframes sg-led-seq-2 {
+  0%, 32% { opacity: 0; }
+  33%, 100% { opacity: 1; }
+}
+
+@keyframes sg-led-seq-3 {
+  0%, 40% { opacity: 0; }
+  41%, 100% { opacity: 1; }
+}
+
+@keyframes sg-scan-beam {
+  0%, 41% { transform: translate(-7px, -4px); opacity: 0.35; }
+  48% { transform: translate(-5px, -3px); opacity: 1; }
+  56% { transform: translate(-3px, -2px); opacity: 1; }
+  64% { transform: translate(-1px, -1px); opacity: 1; }
+  72% { transform: translate(1px, 1px); opacity: 1; }
+  80% { transform: translate(3px, 2px); opacity: 1; }
+  88% { transform: translate(5px, 3px); opacity: 1; }
+  96%, 100% { transform: translate(7px, 4px); opacity: 0.4; }
+}
+
+/* Host docked confirmation flash when returning frames to SG-01 Rift Frame. */
+.sg-dock-badge[data-flash="true"] {
+  animation: sg-dock-confirm 0.9s steps(1, end) 1;
+}
+
+@keyframes sg-dock-confirm {
+  0%, 30%, 60% {
+    background-color: #22d3ee;
+    color: #0b0d11;
+    border-color: #22d3ee;
+    box-shadow: 0 0 0 2px rgb(34 211 238 / 0.35);
+  }
+  15%, 45%, 75%, 100% {
+    background-color: rgb(34 211 238 / 0.14);
+    color: #22d3ee;
+    border-color: rgb(34 211 238 / 0.55);
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sg-brand-trigger:hover .sg-laser-sweep,
+  .sg-brand-trigger:focus-visible .sg-laser-sweep,
+  .sg-brand-trigger:hover .sg-led-flash,
+  .sg-brand-trigger:focus-visible .sg-led-flash,
+  .sg-scanner .sg-cart-insert,
+  .sg-scanner .sg-dock-spark,
+  .sg-scanner .sg-scan-led,
+  .sg-scanner .sg-scan-beam,
+  .sg-dock-badge[data-flash="true"] {
+    animation: none !important;
+  }
+  .sg-scanner .sg-cart-insert {
+    transform: translateY(0);
+  }
+  .sg-scanner .sg-scan-led {
+    opacity: 1;
+  }
+  .sg-scanner .sg-dock-spark {
+    opacity: 0.45;
+  }
+  .sg-scanner .sg-scan-beam {
+    transform: translate(0, 0);
+    opacity: 1;
+  }
 }

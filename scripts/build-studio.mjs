@@ -36,7 +36,7 @@ const zip = zipSync(files, { level: 9 });
 const name = `matting-web-${version}.zip`;
 const manifest = {
   schema: "h3studio.matting-tool", schema_version: 1,
-  name: "chroma-key-workbench-web", title: "序列帧抠图工坊", version,
+  name: "chroma-key-workbench-web", title: "Null Matte — 序列帧抠图工坊", version,
   protocol: "h3studio.matting/1", entry: "index.html",
   zip: name, size: zip.byteLength, sha256: createHash("sha256").update(zip).digest("hex"),
 };

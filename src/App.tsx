@@ -1,12 +1,14 @@
-import { CircleHelp, Download, Ellipsis, FileJson, FileUp, Moon, Send, SlidersHorizontal, Sun, Upload, X } from "lucide-react";
+import { Check, CircleHelp, Download, Ellipsis, FileJson, FileUp, Moon, Palette, Send, SlidersHorizontal, Sun, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
+import { AboutDialog } from "@/components/about-dialog";
+import { DockClampIcon, NullMatteLockup } from "@/components/brand";
 import { Library } from "@/components/library";
 import { autoFor, FirstRunWizard, ModeGuide, scenarios, type Scenario } from "@/components/mode-guide";
 import { ExportDialog, ImportDialog, WorkProgress, type Activity } from "@/components/media-dialogs";
 import { EffectPicker, EstimateButton, KeyStatus, MethodPicker, MyPresets, PickColorButton, ScreenColor, SettingsPanel, type AdvancedGroup, type KeyChoice, type SettingsPanelProps } from "@/components/settings-panel";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Viewer, type PreviewView } from "@/components/viewer";
 import { asHex, defaults, estimateBorder } from "@/engine/key.js";
@@ -86,6 +88,14 @@ class LatestPreview {
   close() { this.closed = true; this.next = undefined; this.processor.close(); }
 }
 
+type ThemeMode = "light" | "dark" | "slassgear";
+
+function readTheme(): ThemeMode {
+  const saved = readStored<unknown>("theme", null);
+  if (saved === "light" || saved === "dark" || saved === "slassgear") return saved;
+  return readStored("dark", false) ? "dark" : "light";
+}
+
 interface Rendered { clip: string; index: number; settings: Settings | null; preview: FramePreview }
 interface Task { stop(): void }
 interface RecipeState {
@@ -109,8 +119,11 @@ export default function App() {
   });
   const [wizard, setWizard] = useState(() => !scenario && !hostRequested() && !/(^|[#&])(demo|preset)=/.test(location.hash));
   const [guideOpen, setGuideOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const autoId = autoFor(scenario);
-  const [dark, setDark] = useState(() => readStored("dark", false));
+  const [theme, setTheme] = useState<ThemeMode>(readTheme);
+  const [dockFlash, setDockFlash] = useState(false);
+  const dockFlashTimer = useRef<number | null>(null);
   const [demos, setDemos] = useState<Demo[]>([]);
   const [demoError, setDemoError] = useState("");
   const [index, setIndex] = useState(0);
@@ -171,9 +184,16 @@ export default function App() {
     return () => controller.abort();
   }, []);
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-    store("dark", dark);
-  }, [dark]);
+    const root = document.documentElement;
+    root.classList.toggle("dark", theme !== "light");
+    if (theme === "slassgear") root.dataset.theme = "slassgear";
+    else delete root.dataset.theme;
+    store("theme", theme);
+    store("dark", theme !== "light");
+  }, [theme]);
+  useEffect(() => () => {
+    if (dockFlashTimer.current) window.clearTimeout(dockFlashTimer.current);
+  }, []);
   useEffect(() => { store("recipes", recipes); }, [recipes]);
   useEffect(() => { store("presets", custom); }, [custom]);
   useEffect(() => { store("advanced", advancedGroup); }, [advancedGroup]);
@@ -484,7 +504,7 @@ export default function App() {
     setActivity({ kind: "import", label: "解码素材", done: 0, total: 0 });
     try {
       const next = processor ? await processor.request<"import">({ kind: "import", files: plan.media, fps, options: plan.options },
-        (done, total) => { if (task.current === active) setActivity({ kind: "import", label: "解码素材", done, total }); }) : clip;
+        (done, total, stage) => { if (task.current === active) setActivity({ kind: "import", label: "解码素材", stage, done, total }); }) : clip;
       if (!next) throw new Error("配方需要配合素材使用：请先载入素材，再导入配方。");
       if (task.current !== active) return null;
       const imported = plan.recipe ? importRecipe(next, plan.recipe.data) : null;
@@ -533,7 +553,7 @@ export default function App() {
     setActivity({ kind: "export", label: "处理透明素材", done: 0, total: format === "png" ? 1 : clip.frames.length });
     try {
       const blob = await processor.request<"export">({ kind: "export", format, clip, recipe, frame: index, loop, scale },
-        (done, total) => { if (task.current === active) setActivity({ kind: "export", label: "处理透明素材", done, total }); });
+        (done, total, stage) => { if (task.current === active) setActivity({ kind: "export", label: "处理透明素材", stage, done, total }); });
       if (task.current !== active) return;
       await done(blob, clip, recipe);
     } catch (reason) {
@@ -579,6 +599,9 @@ export default function App() {
     // Always the original size: Studio adds the result as a new version of the same raw clip.
     await render("zip", undefined, async (blob, clip, recipe) => {
       host.send({ type: "result", job_id: job, zip: await blob.arrayBuffer(), recipe: exportRecipe(clip, recipe, index), tool: TOOL });
+      if (dockFlashTimer.current) window.clearTimeout(dockFlashTimer.current);
+      setDockFlash(true);
+      dockFlashTimer.current = window.setTimeout(() => setDockFlash(false), 950);
       setNotice("已回传 Studio。");
     });
   }
@@ -672,14 +695,40 @@ export default function App() {
   return <div className="min-h-dvh">
     <header className="border-b">
       <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div className="flex items-center gap-3">
-          <img src="./icon.png" width="32" height="32" alt="" className="shrink-0" />
-          <div>
-            <h1 className="text-lg leading-tight font-semibold">序列帧抠图工坊</h1>
-            <p className="mt-1 text-xs text-muted-foreground">{hostJob ? `来自 H3 Character Studio · ${hostJob.label}` : "逐帧调参、对照预览，批量导出透明素材。"}</p>
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAboutOpen(true)}
+                aria-label="关于 SG-02 Null Matte"
+                title="关于 SG-02 Null Matte"
+                className="sg-brand-trigger inline-flex items-center gap-2 rounded-md py-0.5 text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <NullMatteLockup scale={2} />
+                <span className="rounded border border-border/80 bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] leading-none tracking-wider text-muted-foreground transition-colors hover:border-[#22d3ee]/50 hover:text-foreground">
+                  [SG-02]
+                </span>
+              </button>
+              <h1 className="sr-only">Null Matte — 序列帧抠图工坊</h1>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {hostJob ? `来自 H3 Character Studio · ${hostJob.label}` : "序列帧抠图工坊 · 逐帧调参、对照预览，批量导出透明素材。"}
+            </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {host && (
+            <span
+              data-slot="host-dock-badge"
+              data-flash={dockFlash ? "true" : "false"}
+              title="已与 SG-01 Rift Frame 宿主对接"
+              className="sg-dock-badge inline-flex items-center gap-1.5 rounded-md border border-[#22d3ee]/55 bg-[#22d3ee]/12 px-2 py-1 font-mono text-[11px] font-medium tracking-wide text-[#0891b2] dark:text-[#22d3ee]"
+            >
+              <DockClampIcon scale={1} />
+              <span>DOCKED · SG-01</span>
+            </span>
+          )}
           <Button size="sm" variant="outline" onClick={() => showImport(true)} disabled={!!activity}>
             <Upload />导入
           </Button>
@@ -700,14 +749,42 @@ export default function App() {
           </DropdownMenu>
           <input ref={recipeInput} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1}
             aria-label="选择配方 JSON" onChange={e => { void importRecipeFile(e.target.files); e.currentTarget.value = ""; }} />
-          <Button size="icon-sm" variant="ghost" aria-label={dark ? "切换浅色" : "切换深色"} onClick={() => setDark(v => !v)}>
-            {dark ? <Sun /> : <Moon />}
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon-sm" variant="ghost" aria-label="切换主题" title="切换主题">
+                {theme === "slassgear" ? <Palette className="text-[#22d3ee]" /> : theme === "dark" ? <Moon /> : <Sun />}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuLabel className="text-xs text-muted-foreground">外观主题</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setTheme("light")}>
+                <Sun />
+                <span className="flex-1">浅色（默认）</span>
+                {theme === "light" && <Check className="size-3.5" />}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setTheme("dark")}>
+                <Moon />
+                <span className="flex-1">深色</span>
+                {theme === "dark" && <Check className="size-3.5" />}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setTheme("slassgear")}>
+                <span
+                  aria-hidden="true"
+                  className="inline-flex size-4 items-center justify-center rounded-sm border border-[#323946] bg-[#14171d]"
+                >
+                  <span className="size-1.5 rounded-[1px] bg-[#22d3ee]" />
+                </span>
+                <span className="flex-1">SlassGear 暗色</span>
+                {theme === "slassgear" && <Check className="size-3.5 text-[#22d3ee]" />}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     </header>
     <main className="mx-auto max-w-[1600px]">
-      {showProgress && <div className="px-4 pt-3"><WorkProgress activity={activity} cancel={cancel} /></div>}
+      {showProgress && <div className="fixed right-4 bottom-4 z-40"><WorkProgress activity={activity} cancel={cancel} floating /></div>}
       {notice && <p className="px-4 pt-3 text-xs text-muted-foreground" role="status">{notice}</p>}
       {error && !importOpen && !exportOpen && <div className="px-4 pt-3">
         <p className="rounded-md border border-destructive/30 p-2 text-sm text-destructive" role="alert">{error}</p>
@@ -778,6 +855,7 @@ export default function App() {
     </div>}
     <FirstRunWizard open={wizard} onChoose={chooseScenario} />
     <ModeGuide open={guideOpen} onOpenChange={setGuideOpen} scenario={scenario} onScenario={chooseScenario} />
+    <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
     {clip && <ExportDialog key={clip.id} open={exportOpen} onOpen={showExport} clip={clip} frame={index} activity={activity}
       error={error} onCancel={cancel} onExport={(kind, scale) => void doExport(kind, scale)} />}
   </div>;

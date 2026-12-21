@@ -32,14 +32,16 @@ async function getRaster(frame: Frame, reusable: boolean) {
   return raster;
 }
 
-async function exportClip(job: ExportRequest, progress: (done: number, total: number) => void) {
+async function exportClip(job: ExportRequest, progress: (done: number, total: number, stage?: string) => void) {
   const w = job.scale?.width ?? job.clip.width;
   const h = job.scale?.height ?? job.clip.height;
   const indices = job.format === "png" ? [job.frame] : job.clip.frames.map((_, i) => i);
   const writer = job.format === "zip" ? sequenceWriter([w, h], job.loop) : null;
+  if (job.format === "webp") progress(0, indices.length, "初始化 WebP 编解码器…");
   const encoder = job.format === "webp"
     ? await (await import("../codec/webp")).createWebpEncoder(w, h, job.loop)
     : null;
+  const stage = job.format === "webp" ? "编码无损 WebP" : job.format === "zip" ? "打包透明序列 ZIP" : "导出透明 PNG";
   try {
     for (const [done, index] of indices.entries()) {
       const frame = job.clip.frames[index];
@@ -47,7 +49,7 @@ async function exportClip(job: ExportRequest, progress: (done: number, total: nu
       const settings = job.recipe.overrides[index] ?? job.recipe.shared;
       const keyed = { ...raster, data: keyFrame(raster, settings).data };
       const output = job.scale ? scaleRaster(keyed, job.scale) : keyed;
-      progress(done + 1, indices.length);
+      progress(done + 1, indices.length, stage);
       if (job.format === "png") return new Blob([new Uint8Array(pngBytes(output))], { type: "image/png" });
       if (writer) writer.push(pngBytes(output), frame.durationMs);
       if (encoder) encoder.push(output, frame.durationMs);
@@ -60,7 +62,7 @@ async function exportClip(job: ExportRequest, progress: (done: number, total: nu
 
 self.onmessage = async ({ data }: MessageEvent<{ id: number; job: Job }>) => {
   const { id, job } = data;
-  const progress = (done: number, total: number) => send({ id, event: "progress", done, total });
+  const progress = (done: number, total: number, stage?: string) => send({ id, event: "progress", done, total, stage });
   try {
     if (job.kind === "preview") {
       const decoded = await getRaster(job.frame, !job.transient);

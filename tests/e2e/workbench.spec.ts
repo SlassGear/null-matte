@@ -139,7 +139,7 @@ const keyStatus = (page: Page) => page.getByLabel("当前抠图方式");
 test("demo → per-frame recipe → transparent PNG ZIP and animated WebP round-trip", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/");
-  await expect(page).toHaveTitle("序列帧抠图工坊");
+  await expect(page).toHaveTitle("Null Matte — 序列帧抠图工坊 | SlassGear");
   await expect(page.getByRole("region", { name: "素材与示例" }).getByRole("button", { name: /^加载 / })).toHaveCount(4);
   await page.getByRole("button", { name: loadSlash, exact: true }).click();
   await mediaReady(page.getByLabel("当前帧预览")).toHaveAttribute("width", "704");
@@ -542,6 +542,9 @@ test("宿主模式：Studio 送来一段原帧，抠好后回传同尺寸透明 
   await fakeHost(page);
   await page.goto("/#host=h3studio");
   await expect.poll(() => sentTypes(page)).toEqual(["hello"]);
+  const dockBadge = page.locator('[data-slot="host-dock-badge"]');
+  await expect(dockBadge).toBeVisible();
+  await expect(dockBadge).toContainText("DOCKED · SG-01");
   const hello = await page.evaluate(() => (window as HostWindow).hostSent![0]);
   expect(hello).toMatchObject({ protocol: "h3studio.matting/1", tool: { name: "chroma-key-workbench-web" } });
   await expect(page.getByRole("button", { name: "回传 Studio" })).toHaveCount(0);
@@ -552,6 +555,7 @@ test("宿主模式：Studio 送来一段原帧，抠好后回传同尺寸透明 
   await expect(page.getByText("0 ms / 125 ms", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "回传 Studio" }).click();
   await expect(page.getByText("已回传 Studio。")).toBeVisible();
+  await expect(dockBadge).toHaveAttribute("data-flash", "true");
   expect(await sentTypes(page)).toEqual(["hello", "result"]);
   const result = await page.evaluate(() => {
     const m = (window as HostWindow).hostSent![1] as { job_id: string; zip: ArrayBuffer; tool: { name: string }; recipe: { schema: string } };
@@ -788,4 +792,44 @@ test("先选了自动再改使用场景，载入后用新场景的自动", async
   await expect(methodRadio(page, "自动")).toHaveAttribute("aria-checked", "true");
   await expect(effectRadio(page, "硬边")).toHaveAttribute("aria-checked", "true");
   await expect(keyStatus(page)).toContainText("选了「色键」");
+});
+
+test("SG-02 Null Matte 顶栏铭牌、About 机体卡与可选 SlassGear 暗色主题", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle("Null Matte — 序列帧抠图工坊 | SlassGear");
+  // No fake initial loading overlay and no host docked badge in standalone web mode.
+  await expect(page.locator('[data-slot="work-progress"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="host-dock-badge"]')).toHaveCount(0);
+
+  // Header dynamic micro-cartridge lockup + [SG-02] trigger opens the About nameplate card.
+  const brandButton = page.getByRole("button", { name: "关于 SG-02 Null Matte" });
+  await expect(brandButton).toBeVisible();
+  await expect(brandButton.getByRole("img", { name: "Null Matte" })).toBeVisible();
+  await expect(brandButton).toContainText("[SG-02]");
+  await brandButton.click();
+
+  const about = page.getByRole("dialog", { name: /SG-02 Null Matte/ });
+  await expect(about).toBeVisible();
+  await expect(about.getByAltText("SG-02 Null Matte 像素机体")).toBeVisible();
+  await expect(about).toContainText("MIT · Offline-First");
+  await expect(about).toContainText("Magi Dock");
+  await expect(about).toContainText("Rift Frame");
+  await expect(about).toContainText("Tape Deck");
+  await page.keyboard.press("Escape");
+  await expect(about).toBeHidden();
+
+  // Default theme stays light; optional SlassGear dark theme uses #14171D + #22D3EE and persists.
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  await page.getByRole("button", { name: "切换主题" }).click();
+  await page.getByRole("menuitem", { name: "SlassGear 暗色" }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "slassgear");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(20, 23, 29)");
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "slassgear");
+  await page.getByRole("button", { name: "切换主题" }).click();
+  await page.getByRole("menuitem", { name: "浅色（默认）" }).click();
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme", "slassgear");
 });

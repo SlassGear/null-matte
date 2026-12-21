@@ -9,7 +9,7 @@ import { uniformDurations } from "./timeline";
 import type { Clip, Frame, Raster } from "./types";
 
 const sourceBudget = 512 * 1024 * 1024;
-export type Progress = (done: number, total: number) => void;
+export type Progress = (done: number, total: number, stage?: string) => void;
 
 export function hashBytes(bytes: Uint8Array) {
   return bytesToHex(sha256(bytes));
@@ -147,7 +147,9 @@ export async function importMedia(files: File[], fps: number, progress: Progress
   const label = options.name ?? (files.length === 1 ? first.name : `导入序列 · ${files.length} 帧`);
   if (files.length === 1 && !/\.zip$/i.test(first.name)) {
     const bytes = new Uint8Array(await first.arrayBuffer());
-    const decoder = await openAnimation(sniff(bytes), bytes);
+    const format = sniff(bytes);
+    if (format === "webp") progress(0, 0, "初始化 WebP 编解码器…");
+    const decoder = await openAnimation(format, bytes);
     if (decoder) {
       const frames: Frame[] = [];
       let screen: string | null = null, used = 0, hadZeroDuration = false, shortDelays = 0;
@@ -163,7 +165,7 @@ export async function importMedia(files: File[], fps: number, progress: Progress
           const blob = decoder.count === 1 ? first : new Blob([data], { type: "image/png" });
           frames.push({ name: decoder.count === 1 ? first.name : `帧 ${i + 1}`, hash: hashBytes(data),
             blob, durationMs: decoder.count === 1 ? uniformDurations(1, fps)[0] : raster.durationMs });
-          progress(i + 1, decoder.count);
+          progress(i + 1, decoder.count, format === "webp" ? "解码 WebP 序列帧" : "解码 GIF 动画");
         }
         return { id: clipId(frames), name: label, width: decoder.width, height: decoder.height,
           frames, screen, loop: decoder.count === 1 ? loop : decoder.loop, hadZeroDuration,
@@ -177,6 +179,7 @@ export async function importMedia(files: File[], fps: number, progress: Progress
   const zip = files.find(f => /\.zip$/i.test(f.name));
   if (zip) {
     if (files.length !== 1) throw new Error("序列 ZIP 请单独与配方一起导入，不与其他图片混选。");
+    progress(0, 0, "解包序列 ZIP…");
     const sequence = openSequence(new Uint8Array(await zip.arrayBuffer()), fps);
     inputs = sequence.items;
     loop = sequence.loop;

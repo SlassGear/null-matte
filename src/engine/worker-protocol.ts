@@ -45,6 +45,6 @@ export interface Results {
 }
 
 export type WorkerResponse =
-  | { id: number; event: "progress"; done: number; total: number }
+  | { id: number; event: "progress"; done: number; total: number; stage?: string }
   | { id: number; event: "done"; value: Blob | Clip | FramePreview }
   | { id: number; event: "error"; message: string };
