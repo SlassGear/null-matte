@@ -14,8 +14,8 @@ test.beforeEach(async ({ page }, info) => {
   if (info.tags.includes("@first-run")) return;
   await page.addInitScript(() => localStorage.setItem("sequence-frame-keyer/v1/guide", JSON.stringify({ scenario: "unsure" })));
 });
-// Native-size assets can take longer to fetch, decode, or buffer on hosted runners.
-const mediaReady = expect.configure({ timeout: 25_000 });
+// Native-size assets can take longer to fetch, decode, or buffer on hosted runners, whose speed varies by about half.
+const mediaReady = expect.configure({ timeout: 60_000 });
 
 interface PlaybackTrace {
   main: number[];
@@ -55,6 +55,7 @@ function playbackTrace(page: Page) {
 }
 
 test("非循环播放逐帧绘制完整原尺寸挥斩", async ({ page }) => {
+  test.setTimeout(120_000);
   await tracePlayback(page);
   await page.goto(slashUrl);
   await mediaReady(page.getByText(/透明 \d+\.\d%/)).toBeVisible();
@@ -195,7 +196,7 @@ test("demo → per-frame recipe → transparent PNG ZIP round-trip", async ({ pa
 });
 
 test("demo → animated WebP round-trip → another demo", async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await page.goto("/");
   await page.getByRole("button", { name: loadSlash, exact: true }).click();
   await mediaReady(page.getByLabel("当前帧预览")).toHaveAttribute("width", "704");
@@ -807,6 +808,7 @@ const brandLoops = () => document.getAnimations().filter((animation) => {
 }).length;
 
 test("播放和导出时品牌动画不循环，空闲后恢复", async ({ page }) => {
+  test.setTimeout(120_000);
   await page.goto(walkUrl);
   await mediaReady(page.getByText(/透明 \d+\.\d%/)).toBeVisible();
   await expect.poll(() => page.evaluate(brandLoops)).toBeGreaterThan(0);
