@@ -136,7 +136,7 @@ const effectRadio = (page: Page, name: string) =>
   page.getByRole("radiogroup", { name: "效果" }).getByRole("radio", { name, exact: true });
 const keyStatus = (page: Page) => page.getByLabel("当前抠图方式");
 
-test("demo → per-frame recipe → transparent PNG ZIP and animated WebP round-trip", async ({ page }) => {
+test("demo → per-frame recipe → transparent PNG ZIP round-trip", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/");
   await expect(page).toHaveTitle("Null Matte — 序列帧抠图工坊 | SlassGear");
@@ -186,6 +186,19 @@ test("demo → per-frame recipe → transparent PNG ZIP and animated WebP round-
   expect(first.data[3]).toBe(0);
   expect(first.data.some((v, i) => i % 4 === 3 && v === 255)).toBeTruthy();
 
+  const zipImport = await importFiles(page, {
+    name: "roundtrip.zip", mimeType: "application/zip", buffer: await readFile(zip.path),
+  });
+  await mediaReady(zipImport).toBeHidden();
+  await expect(page.getByText("80 × 48 px", { exact: true })).toBeVisible();
+  await expect(page.getByText("0 ms / 2333 ms", { exact: true })).toBeVisible();
+});
+
+test("demo → animated WebP round-trip → another demo", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: loadSlash, exact: true }).click();
+  await mediaReady(page.getByLabel("当前帧预览")).toHaveAttribute("width", "704");
   const webp = await saveMedia(page, /无损 WebP/);
   const bytes = await readFile(webp.path);
   expect(bytes.subarray(8, 12).toString()).toBe("WEBP");
@@ -197,13 +210,6 @@ test("demo → per-frame recipe → transparent PNG ZIP and animated WebP round-
   // A transparent re-import: 自动 keeps its alpha.
   await expect(methodRadio(page, "自动")).toHaveAttribute("aria-checked", "true");
   await expect(keyStatus(page)).toContainText("选了「不去背景」");
-
-  const zipImport = await importFiles(page, {
-    name: "roundtrip.zip", mimeType: "application/zip", buffer: await readFile(zip.path),
-  });
-  await mediaReady(zipImport).toBeHidden();
-  await expect(page.getByText("80 × 48 px", { exact: true })).toBeVisible();
-  await expect(page.getByText("0 ms / 2333 ms", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: loadWalk, exact: true }).click();
   await mediaReady(page.getByRole("combobox", { name: "选择素材" })).toContainText("正面行走");
