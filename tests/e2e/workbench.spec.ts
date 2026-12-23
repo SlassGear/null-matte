@@ -843,7 +843,7 @@ test("SG-02 Null Matte 顶栏铭牌、About 机体卡与可选 SlassGear 暗色�
   await expect(about.getByRole("img", { name: /^SG-02 Null Matte/ })).toBeVisible();
   // The machine draws itself once the nameplate has loaded.
   await expect(about.locator(".sg-mech path").first()).toBeAttached();
-  await expect(about).toContainText("MIT · Offline-First");
+  await expect(about).toContainText("Free EULA · Offline-First");
   await expect(about).toContainText("Magi Dock");
   await expect(about).toContainText("Rift Frame");
   await expect(about).toContainText("Tape Deck");

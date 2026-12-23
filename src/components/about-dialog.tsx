@@ -29,7 +29,7 @@ export function AboutDialog({ open, onOpenChange }: { open: boolean; onOpenChang
             全部图像与序列计算留在本机浏览器中完成，无需上传或后端；独立开箱即用，也可经顶置快拆钳与 SG-01 宿主无缝回传。
           </p>
           <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[11px] text-muted-foreground">
-            <span className="rounded border px-1.5 py-0.5">MIT · Offline-First</span>
+            <span className="rounded border px-1.5 py-0.5">Free EULA · Offline-First</span>
             <span className="rounded border px-1.5 py-0.5">Pure Web · WASM</span>
           </div>
         </div>

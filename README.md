@@ -12,10 +12,10 @@
 序列帧抠图工坊 *(formerly `chroma-key-workbench-web`)*
 
 [![CI](https://github.com/SlassGear/null-matte/actions/workflows/ci.yml/badge.svg)](https://github.com/SlassGear/null-matte/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-22D3EE.svg)](LICENSE)
+[![License: free use, no redistribution](https://img.shields.io/badge/license-Free%20use%20%C2%B7%20No%20redistribution-22D3EE.svg)](LICENSE)
 [![Live App](https://img.shields.io/badge/Live-slassgear.com%2Fapps%2Fmatting-14171D?labelColor=252A34&color=22D3EE)](https://slassgear.com/apps/matting/)
 
-*Part of the [SlassGear](https://slassgear.com) offline-first toolkit for indie game & open-source creators.*
+*Part of the [SlassGear](https://slassgear.com) offline-first toolkit for indie game creators.*
 
 </div>
 
@@ -98,8 +98,11 @@ pnpm test:e2e      # Playwright E2E tests across Chromium & Firefox
 
 ## License / 许可
 
-Code is licensed under the [MIT License](LICENSE).  
-Built-in sample sprites and illustration demos are documented separately in [EXAMPLES.md](EXAMPLES.md) (public demo/verification use only, not covered by MIT).
+Free for personal and commercial use; redistribution, mirroring, repackaging and resale are not allowed. The terms are in the [SlassGear EULA](LICENSE). It applies from v0.5.1; versions up to v0.5.0 were released under MIT and stay under MIT.  
+个人和商业使用均免费，禁止二次分发、镜像搬运、重新打包和倒卖，条款见 [SlassGear EULA](LICENSE)。自 v0.5.1 起适用；v0.5.0 及更早版本已按 MIT 发布，仍按 MIT 授权。
+
+Third-party components keep their own licenses, listed in [THIRD_PARTY.md](THIRD_PARTY.md).  
+Built-in sample sprites and illustration demos are documented separately in [EXAMPLES.md](EXAMPLES.md) (public demo/verification use only, no commercial use).
 
 ---
 
