@@ -1,6 +1,5 @@
 import { Check, Download, FileImage, FolderOpen, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { NullMatteScanner } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -14,6 +13,7 @@ import type { Clip, Scale } from "@/engine/types";
 import type { ExportKind } from "@/engine/worker-protocol";
 import { hasFiles, picksFromDrop } from "@/lib/drop-files";
 import { cn } from "@/lib/utils";
+import { UnitLoading } from "@/slassgear-vi";
 
 export interface Activity {
   kind: "import" | "export" | "demo";
@@ -44,7 +44,7 @@ export function WorkProgress({
       )}
     >
       <div className="shrink-0 rounded border border-[#323946] bg-[#14171d] p-1">
-        <NullMatteScanner scale={floating ? 2 : 1} />
+        <UnitLoading size={floating ? 72 : 40} />
       </div>
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex items-center justify-between gap-2">

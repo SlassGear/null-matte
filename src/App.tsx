@@ -2,7 +2,8 @@ import { Check, CircleHelp, Download, Ellipsis, FileJson, FileUp, Moon, Palette,
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { AboutDialog } from "@/components/about-dialog";
-import { DockClampIcon, NullMatteLockup } from "@/components/brand";
+import { DockClampIcon } from "@/components/brand";
+import { UnitLockup } from "@/slassgear-vi";
 import { Library } from "@/components/library";
 import { autoFor, FirstRunWizard, ModeGuide, scenarios, type Scenario } from "@/components/mode-guide";
 import { ExportDialog, ImportDialog, WorkProgress, type Activity } from "@/components/media-dialogs";
@@ -703,9 +704,9 @@ export default function App() {
                 onClick={() => setAboutOpen(true)}
                 aria-label="关于 SG-02 Null Matte"
                 title="关于 SG-02 Null Matte"
-                className="sg-brand-trigger inline-flex items-center gap-2 rounded-md py-0.5 text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                className="sg-host inline-flex items-center gap-2 rounded-md py-0.5 text-foreground focus-visible:outline-2 focus-visible:outline-ring"
               >
-                <NullMatteLockup scale={2} />
+                <UnitLockup />
                 <span className="rounded border border-border/80 bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] leading-none tracking-wider text-muted-foreground transition-colors hover:border-[#22d3ee]/50 hover:text-foreground">
                   [SG-02]
                 </span>
