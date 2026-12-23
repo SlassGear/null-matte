@@ -44,7 +44,7 @@ export function WorkProgress({
       )}
     >
       <div className="shrink-0 rounded border border-[#323946] bg-[#14171d] p-1">
-        <UnitLoading size={floating ? 72 : 40} />
+        <UnitLoading size={floating ? 72 : 40} once />
       </div>
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex items-center justify-between gap-2">

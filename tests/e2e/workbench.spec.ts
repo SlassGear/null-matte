@@ -794,6 +794,28 @@ test("先选了自动再改使用场景，载入后用新场景的自动", async
   await expect(keyStatus(page)).toContainText("选了「色键」");
 });
 
+/** Endless brand animations on the page; without a GPU they slow playback and export down. */
+const brandLoops = () => document.getAnimations().filter((animation) => {
+  const effect = animation.effect as KeyframeEffect | null;
+  return effect?.getTiming().iterations === Infinity && !!effect.target?.closest(".sgvi");
+}).length;
+
+test("播放和导出时品牌动画不循环，空闲后恢复", async ({ page }) => {
+  await page.goto(walkUrl);
+  await mediaReady(page.getByText(/透明 \d+\.\d%/)).toBeVisible();
+  await expect.poll(() => page.evaluate(brandLoops)).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "播放", exact: true }).click();
+  await expect(page.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+  expect(await page.evaluate(brandLoops)).toBe(0);
+  await page.getByRole("button", { name: "暂停", exact: true }).click();
+  await expect.poll(() => page.evaluate(brandLoops)).toBeGreaterThan(0);
+
+  const working = page.waitForFunction(`document.querySelector('[data-slot="work-progress"] .sg-loading') && { loops: (${brandLoops})() }`);
+  await saveMedia(page, /无损 WebP/);
+  expect(await (await working).jsonValue()).toEqual({ loops: 0 });
+  await expect.poll(() => page.evaluate(brandLoops)).toBeGreaterThan(0);
+});
+
 test("SG-02 Null Matte 顶栏铭牌、About 机体卡与可选 SlassGear 暗色主题", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle("Null Matte — 序列帧抠图工坊 | SlassGear");
