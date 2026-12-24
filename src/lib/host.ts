@@ -1,5 +1,5 @@
 /**
- * Host mode: an app such as H3 Character Studio opens the workshop with `#host=h3studio`,
+ * Host mode: an app such as SG-01 Rift Frame opens the workshop with `#host=h3studio`,
  * sends one PNG sequence ZIP to key, and receives the transparent ZIP back.
  *
  * Protocol `h3studio.matting/1`, every message carries `protocol`:

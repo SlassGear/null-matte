@@ -1,4 +1,4 @@
-// Package the built workshop for H3 Character Studio: one ZIP plus studio-manifest.json.
+// Package the built workshop for SG-01 Rift Frame: one ZIP plus studio-manifest.json.
 // Studio downloads the manifest from the website, checks protocol and SHA-256, and caches the ZIP.
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";

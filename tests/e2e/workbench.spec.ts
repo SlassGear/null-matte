@@ -558,7 +558,7 @@ test("宿主模式：Studio 送来一段原帧，抠好后回传同尺寸透明 
   // Messages without the protocol, or with another job shape, are ignored.
   await deliver(page, { type: "load", job_id: "x", label: "wrong" }, studioZip());
   await deliver(page, { protocol: "h3studio.matting/1", type: "load", job_id: "job-1", label: "Raw H3 · Walk · S" }, studioZip());
-  await expect(page.getByText("来自 H3 Character Studio · Raw H3 · Walk · S")).toBeVisible();
+  await expect(page.getByText("来自 SG-01 Rift Frame · Raw H3 · Walk · S")).toBeVisible();
   await expect(page.getByText("0 ms / 125 ms", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "回传 Studio" }).click();
   await expect(page.getByText("已回传 Studio。")).toBeVisible();

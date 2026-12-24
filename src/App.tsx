@@ -141,7 +141,7 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [advancedGroup, setAdvancedGroup] = useState<AdvancedGroup>(() => readStored<AdvancedGroup>("advanced", ""));
   const [incoming, setIncoming] = useState<{ id: number; picks: Picked[] } | null>(null);
-  // Opened by a desktop host (H3 Character Studio) with one clip to key and send back.
+  // Opened by a desktop host (SG-01 Rift Frame) with one clip to key and send back.
   const [host] = useState(connectHost);
   const [hostJob, setHostJob] = useState<{ id: string; label: string; clip: string } | null>(null);
   const hostLoad = useRef<(message: LoadMessage) => void>(() => {});
@@ -714,7 +714,7 @@ export default function App() {
               <h1 className="sr-only">Null Matte — 序列帧抠图工坊</h1>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              {hostJob ? `来自 H3 Character Studio · ${hostJob.label}` : "序列帧抠图工坊 · 逐帧调参、对照预览，批量导出透明素材。"}
+              {hostJob ? `来自 SG-01 Rift Frame · ${hostJob.label}` : "序列帧抠图工坊 · 逐帧调参、对照预览，批量导出透明素材。"}
             </p>
           </div>
         </div>
