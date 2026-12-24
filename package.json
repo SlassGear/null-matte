@@ -1,6 +1,6 @@
 {
   "name": "chroma-key-workbench-web",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "序列帧抠图工坊 — browser-local chroma keying for images and animation",
   "type": "module",
