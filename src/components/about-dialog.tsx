@@ -29,9 +29,10 @@ export function AboutDialog({ open, onOpenChange }: { open: boolean; onOpenChang
             全部图像与序列计算留在本机浏览器中完成，无需上传或后端；独立开箱即用，也可经顶置快拆钳与 SG-01 宿主无缝回传。
           </p>
           <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[11px] text-muted-foreground">
-            <span className="rounded border px-1.5 py-0.5">Free EULA · Offline-First</span>
+            <span className="rounded border px-1.5 py-0.5">FSL-1.1-MIT · Offline-First</span>
             <span className="rounded border px-1.5 py-0.5">Pure Web · WASM</span>
           </div>
+          <p className="text-[11px] text-muted-foreground">个人和商业免费使用，禁止收费倒卖、套壳竞品和收费托管。</p>
         </div>
 
         <div className="space-y-2.5 border-t pt-3">

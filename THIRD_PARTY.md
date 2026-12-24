@@ -1,6 +1,6 @@
 # 第三方组件
 
-以下组件各自适用原许可，不受本软件 [LICENSE](LICENSE) 中禁止二次分发条款的限制。确切版本见 `pnpm-lock.yaml`。
+Null Matte 自己的代码采用 [FSL-1.1-MIT](LICENSE)。以下组件各自适用原许可，不受 FSL-1.1-MIT 的限制。确切版本见 `pnpm-lock.yaml`。
 
 | 组件 | 许可 | 用途 |
 | --- | --- | --- |

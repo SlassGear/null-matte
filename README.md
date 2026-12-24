@@ -12,7 +12,7 @@
 序列帧抠图工坊 *(formerly `chroma-key-workbench-web`)*
 
 [![CI](https://github.com/SlassGear/null-matte/actions/workflows/ci.yml/badge.svg)](https://github.com/SlassGear/null-matte/actions/workflows/ci.yml)
-[![License: free use, no redistribution](https://img.shields.io/badge/license-Free%20use%20%C2%B7%20No%20redistribution-22D3EE.svg)](LICENSE)
+[![License: FSL-1.1-MIT](https://img.shields.io/badge/license-FSL--1.1--MIT-22D3EE.svg)](LICENSE)
 [![Live App](https://img.shields.io/badge/Live-slassgear.com%2Fapps%2Fmatting-14171D?labelColor=252A34&color=22D3EE)](https://slassgear.com/apps/matting/)
 
 *Part of the [SlassGear](https://slassgear.com) offline-first toolkit for indie game creators.*
@@ -98,10 +98,16 @@ pnpm test:e2e      # Playwright E2E tests across Chromium & Firefox
 
 ## License / 许可
 
-Free for personal and commercial use; redistribution, mirroring, repackaging and resale are not allowed. The terms are in the [SlassGear EULA](LICENSE). It applies from v0.5.1; versions up to v0.5.0 were released under MIT and stay under MIT.  
-个人和商业使用均免费，禁止二次分发、镜像搬运、重新打包和倒卖，条款见 [SlassGear EULA](LICENSE)。自 v0.5.1 起适用；v0.5.0 及更早版本已按 MIT 发布，仍按 MIT 授权。
+Null Matte is licensed under the **[Functional Source License, Version 1.1, MIT Future License (`FSL-1.1-MIT`)](LICENSE)**:
 
-Third-party components keep their own licenses, listed in [THIRD_PARTY.md](THIRD_PARTY.md).  
+- **Free for personal & commercial use**: individuals, indie teams and studios may use it free of charge, and may pass on free copies that keep the copyright notice and the license.
+- **No commercial competing use, paid reselling, or hosted substitutes**: for 2 years from each version's release, you may not sell it, repackage or rebrand it as a competing commercial product, or offer it as a paid hosted service.
+- **Converts to MIT after 2 years**: each version becomes available under the MIT License on the second anniversary of its release.
+- **Your outputs**: SlassGear claims no rights or royalties over what you create.
+- **Third-party components and models** stay under their own licenses, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+**简体中文说明**：本软件采用 **[`FSL-1.1-MIT`](LICENSE)**（功能源许可，2 年后自动转 MIT），以英文许可正文为准。个人、独立团队和公司都可以免费使用，包括商用；保留版权和许可声明即可免费转发。每个版本发布后 2 年内，禁止收费倒卖、套壳竞品和收费托管；满 2 年后该版本自动转为 MIT。SlassGear 对你的产出不主张任何权利；第三方组件和 AI 模型各按 [THIRD_PARTY.md](THIRD_PARTY.md) 所列的原许可。
+
 Built-in sample sprites and illustration demos are documented separately in [EXAMPLES.md](EXAMPLES.md) (public demo/verification use only, no commercial use).
 
 ---
