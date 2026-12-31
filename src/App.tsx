@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { flushSync } from "react-dom";
 import { AboutDialog } from "@/components/about-dialog";
 import { DockClampIcon } from "@/components/brand";
-import { UnitLockup } from "@/slassgear-vi";
+import { UnitLockup } from "slassgear-vi/sg-02";
 import { Library } from "@/components/library";
 import { autoFor, FirstRunWizard, ModeGuide, scenarios, type Scenario } from "@/components/mode-guide";
 import { ExportDialog, ImportDialog, WorkProgress, type Activity } from "@/components/media-dialogs";
