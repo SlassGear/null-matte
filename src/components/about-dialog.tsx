@@ -1,6 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { UNIT, UNITS, UnitLogo, UnitPlate } from "@/slassgear-vi";
+import { UNIT, UNITS, UnitLogo, UnitPlate } from "slassgear-vi/sg-02";
 import { version } from "../../package.json";
 
 const SITE = "https://slassgear.com";

@@ -13,7 +13,7 @@ import type { Clip, Scale } from "@/engine/types";
 import type { ExportKind } from "@/engine/worker-protocol";
 import { hasFiles, picksFromDrop } from "@/lib/drop-files";
 import { cn } from "@/lib/utils";
-import { UnitLoading } from "@/slassgear-vi";
+import { UnitLoading } from "slassgear-vi/sg-02";
 
 export interface Activity {
   kind: "import" | "export" | "demo";
